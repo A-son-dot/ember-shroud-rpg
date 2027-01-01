@@ -1,35 +1,41 @@
-# Ember & Shroud — Godot 4.8 Vertical Slice (`v0.5`)
+# Ember & Shroud — `v1.0 · Chronicles of the Hearth`
 
-A zero-dependency, **Android + PC** classless discovery action RPG built with **100% Typed GDScript**, bundled CC0 **KayKit** 3D animated characters/weapons/dungeon props, procedural textures/audio/VFX, and the `gl_compatibility` renderer so it runs smoothly in Godot 4.8 on Android phones and PCs.
+A full-featured, **Android + PC** classless discovery action RPG built for **Godot 4.8** (`gl_compatibility`, Jolt Physics, 100% Typed GDScript) with **zero paid dependencies**.
 
-## Pillars & Features (`v0.5`)
-- **Bundled CC0 3D Characters, Weapons & Props (KayKit):**
-  - Animated `Knight` (`player.glb`), `Skeleton_Warrior` (`sentinel.glb`), `Skeleton_Rogue` (`stalker.glb`), and `Skeleton_Mage` (`wraith.glb`) with real skeletal animations and bone-socketed weapons/shield (`sword_1handed`, `axe_2handed`, `dagger`, `shield_badge`).
-  - Decorated dungeon archway, courtyard stone slabs, lit torches, faction banners, rubble, gold reliquary chest, and build-piece models (`floor_tile`, `wall`, `torch_lit`, `table_alchemy`).
-- **Stylized Procedural Textures (`TextureFactory`):** Seamless 128×128 triplanar grass, cobble, ruin stone, Shroud basalt, and wood materials generated at startup.
-- **Unmistakable Visual & Audio Combat Cues:**
-  - Overhead **3D Enemy HUD** (`EnemyBillboardHUD`) with health/posture bars and pulsing `✦ PARRY ✦` (gold), `⚠ DODGE ⚠` (red), and `★ STAGGERED ★` (amber) cues.
-  - Expanding 3D **shockwave rings** on parries, runes, synergies, posture breaks, hearth/forge/discovery moments, weapon ribbon trail, hitstop, hit-flash overlays, floating damage numbers, and sparks.
-  - **Vertical light pillars** rising above unclaimed weapon & rune shrines.
-  - Synthesized **procedural SFX + looping Sanctuary/Shroud ambience** with live volume control.
-- **Compass, Title Screen & Settings:**
-  - Top-center **Compass Ribbon** showing `N/E/S/W` plus markers for the Hearth (`◆`), unclaimed shrines (`✦`), and living Shroud Sentinel (`☠`).
-  - Atmospheric **Title Overlay** (`v0.5 · KAYKIT 3D EDITION`) with `PLAY`, `SETTINGS`, and `RESET SAVE`.
-  - **Settings Modal** with Camera Sensitivity slider, Audio Volume slider, and Dynamic Thumbstick toggle.
-  - Crisp **vector icons** on every touch combat & utility button.
-- **Classless Discovery & Enshrouded Survival Loop:**
-  - Find weapons (`Iron Longsword`, `Warden Greataxe`, `Shadow Daggers`) and runes (`Flame Brand`, `Frost Ward`, `Gale Step`); build mastery (`+8%/lvl`) and Forge upgrades up to `+5` (`+15%/tier`).
-  - Elemental synergies tracked in the **Warden Codex**: *Thermal Shatter*, *Frost Shatter*, and *Wildfire Detonation*.
-  - Harvest Timber, Stone, Emberbloom, and Frostmoss; 6-piece modular building (`Floor`, `Wall`, `Roof`, `Brazier`, `Alchemy Table`, `Forge Anvil`) with rotate/dismantle refunds, Hearth Comfort, Glider, Shroud Zone, and Shadow Anchor Obelisk.
+## What's Inside (`v1.0`)
+- **Sculpted 4-Landmark Valley (`TerrainBuilder` + Triplanar Splat Shader):**
+  - Organic rolling `ArrayMesh` + exact Jolt trimesh collision blending **cobble trails → meadow grass → triplanar cliff rock → pulsing violet Shroud basalt** (which visibly purifies to green grass when the boss falls!).
+  - **Sanctuary Ridge** (Hearth courtyard, well, torches, build area), **Whispering Woods** (KayKit autumn pines, Lyra the Herbalist, hidden woods stash), **Ruined Watchtower** (East ridge landmark + Ember Crest chest), and **Sunken Shroud Crypt** (dead trees, glowing lanterns, gravestones, crypt, Obelisk, Warden Signet chest).
+  - Framed by a distant **horizon mountain ring** for an atmospheric fantasy vista.
+- **Real Fantasy Music & Foley Audio (`SoundManager`):**
+  - **3-State Adaptive Crossfading Music:** Calm village strings (*Sanctuary*) → dark march (*Shroud*) → full orchestral boss theme (*Shroud Sentinel*).
+  - **Kenney CC0 `.ogg` SFX:** Blade slices, heavy chops, metallic parry bell, riposte crit clang, cloth dodge, wood/mining gather impacts, coin loot, book open for Codex, and surface-matched **grass vs stone footsteps**.
+- **Souls + Witcher Combat & 2-Phase Boss:**
+  - **Riposte Critical Finisher (`2.4×` dmg):** Strike any staggered enemy for massive gold damage, heavy clang, shockwave, camera shake, and brief slow-mo (`Engine.time_scale = 0.38`, safely restored on exit).
+  - **Weapon-Specific Combat Traits:** `Warden Greataxe` heavy attacks grant **Hyper-Armor** (50% dmg reduction, no stagger) + ground shockwave; `Shadow Daggers` heavy attacks trigger **Shadowstep i-frames** + lunge.
+  - **2-Phase Boss (`ShroudSentinel`):** At 50% HP, awakens into **Phase II** with faster speed/telegraphs and erupting **violet Shroud Spikes**!
+  - **Smarter Enemies:** `ShroudStalker` flanks in `STRAFE` arcs & back-hops; `CinderWraith` teleports (`_blink_evade`) away when cornered and fires parry-reflectable Shadow Orbs.
+- **True Enshrouded RPG Loop:**
+  - **Rescuable Hearth Survivors:** Rescue **Bram the Forge-Smith** (tempers weapons up to `+5`) and **Lyra the Herbalist** (crafts the **Frost Feather** talisman & brews flasks/oils). Each joins your Hearth camp and adds **+2 Comfort**.
+  - **3 Build-Defining Talismans** (swap anytime inside the Codex!):
+    - *Ember Crest* (Watchtower chest): Parrying ignites your blade (10s) & restores `+25 Focus`.
+    - *Frost Feather* (Craft via Lyra): Glider drains 50% less stamina & landing triggers a **Frost Nova**.
+    - *Warden Signet* (Crypt chest): Heavy attacks & Ripostes heal `+10 HP` & `+15 Stamina`.
+  - **Hidden Chests & Smashable Barrels/Crates:** Persistent loot chests + 8 destructible barrels/crates across the valley.
+  - **6-Piece Modular Building:** Snap `Floor`, `Wall`, `Roof`, `Brazier`, `Alchemy Table`, and `Forge Anvil` around the Hearth.
+- **Crafted Fantasy UI (`Cinzel` + `Inter` OFL Fonts):**
+  - Souls-style **delayed white HP damage-drain bar**, radial **screen vignette shader** (pulsing crimson low-HP, violet Shroud haze, golden Hearth rested rim), **cinematic discovery banner**, objective tracker, **rune cooldown sweep** on touch buttons, and a **clean single-row bottom bar** that swaps cleanly in Build Mode.
+  - **Compass Ribbon** tracking `N/E/S/W`, Hearth (`◆`), shrines (`✦`), rescuable NPCs (`★`), unopened chests (`◈`), and Shroud Sentinel (`☠`).
 
 ---
 
 ## Opening on Godot 4.8 for Android (No PC Required)
 1. Install **Godot 4.8** on your Android device.
-2. Unzip `ember_shroud_rpg` into a fresh writable folder (e.g., `Documents/ember_shroud_rpg_v05`). *(Delete old `.godot/` if replacing an earlier version.)*
-3. Open Godot → **Import** → select `project.godot`.
+2. **Download ZIP:** https://github.com/A-son-dot/ember-shroud-rpg/archive/refs/heads/main.zip
+3. Unzip into a **fresh writable folder** (e.g., `Documents/ember_shroud_rpg_v10`). *(Delete old `.godot/` if replacing an earlier version.)*
+4. Open Godot → **Import** → select `project.godot`.
    - **Tip:** Switch to **Gboard** before editing scripts on Samsung phones.
-4. Tap **Run** — confirm the title screen shows **`v0.5 · KAYKIT 3D EDITION`** and tap **PLAY**. Touch Controls auto-show on mobile/touchscreens and on first touch.
+5. Tap **Run** — confirm the title screen shows **`v1.0 · CHRONICLES OF THE HEARTH`** in gold serif (`Cinzel`), then tap **PLAY**.
 
 ---
 
@@ -38,57 +44,19 @@ A zero-dependency, **Android + PC** classless discovery action RPG built with **
 | Action | Touchscreen | Keyboard / Mouse | Gamepad |
 | --- | --- | --- | --- |
 | Move | Left Thumbstick (dynamic) | `W A S D` | Left Stick |
-| Camera | Drag right side of screen | Mouse (or `Arrow` keys) | Right Stick |
+| Camera | Drag right side of screen | Mouse / Arrows | Right Stick |
 | Jump / Glide | `GLIDE` | `Space` | `A` / Cross |
-| Light Attack / Gather / Place | `ATK` | `J` or Left Click | `X` / Square |
-| Heavy Attack (Posture) | `HVY` | `K` or Right Click | `Y` / Triangle |
+| Light Attack / Smash / Gather | `ATK` | `J` / Left Click | `X` / Square |
+| Heavy Attack (Posture / Trait) | `HVY` | `K` / Right Click | `Y` / Triangle |
 | Dodge Roll (i-frames) | `DODGE` | `Shift` | `B` / Circle |
 | Parry / Reflect Orbs | `PARRY` | `Q` | `LB` / L1 |
-| Cast Rune | `RUNE` | `E` | `RB` / R1 |
+| Cast Rune | `RUNE` *(shows CD sweep)* | `E` | `RB` / R1 |
 | Lock-On Target | `LOCK` | `Tab` | `R3` |
-| Interact / Gather / Place | `USE` | `F` | `LT` / L2 |
-| Toggle Build Mode | `BUILD` | `B` | D-Pad Down |
-| Cycle Piece *(Build Mode)* | `PIECE` | `R` | D-Pad Up |
-| Rotate Piece *(Build Mode)* | `ROT` | `T` | — |
-| Dismantle *(Build Mode)* | `DEL` | `X` | — |
-| Swap Discovered Weapon | `WPN` | `1` | D-Pad Left |
-| Swap Discovered Rune | `RUNE+` | `2` | D-Pad Right |
-| Apply Flame Oil | `OIL` | `3` | — |
-| Drink Hearth Flask | `HEAL` | `4` | — |
-| Settings | Top-right Gear btn | — | — |
-| Open Warden Codex | Top-right `Codex` btn | `C` | — |
-| Toggle Touch UI | Top-right `Touch UI` btn | `F1` | — |
+| Interact / Rescue / Loot / Rest | `USE` | `F` | `LT` / L2 |
+| Toggle Build Mode | `BUILD` / `EXIT` | `B` | D-Pad Down |
+| Cycle / Rotate / Dismantle | `PIECE` / `ROT` / `DEL` | `R` / `T` / `X` | D-Pad Up |
+| Swap Weapon / Rune / Oil / Heal | `WPN` / `RUNE+` / `OIL` / `HEAL` | `1` / `2` / `3` / `4` | D-Pad L/R |
+| Codex & Swap Talisman | Top-right `Codex` btn | `C` | — |
+| Settings (Sens / Volume / Stick) | Top-right Gear btn | — | — |
 
----
-
-## Project Layout
-```
-ember_shroud_rpg/
-├── project.godot
-├── .github/workflows/export.yml    # Free Linux/Windows/Android CI template
-├── assets/models/                  # Bundled CC0 KayKit characters, weapons & dungeon props
-│   ├── LICENSE_KAYKIT_CC0.txt
-│   ├── player.glb / sentinel.glb / stalker.glb / wraith.glb
-│   ├── weapons/                    # sword_1handed, axe_2handed, dagger, shield_badge + texture atlases
-│   └── props/                      # wall, wall_arched, pillar_decorated, floor_tile, torch_lit, etc.
-├── resources/
-│   ├── weapons/                    # iron_longsword, warden_greataxe, shadow_daggers
-│   └── runes/                      # flame_brand, frost_ward, gale_step
-├── scripts/
-│   ├── core/       # InputSetup, GameEvents, SaveManager, NetworkManager, SoundManager, VfxManager, TextureFactory, ModelLoader
-│   ├── data/       # WeaponData, RuneData
-│   ├── player/     # PlayerController, WeaponRibbonTrail
-│   ├── enemies/    # EnemyBillboardHUD, ShroudSentinel, ShroudStalker, CinderWraith, ShadowOrb
-│   ├── world/      # MainWorld, HearthShrine, ShroudZone, DiscoveryPedestal, BuildPiece, GatherNode
-│   └── ui/         # HUDController, CompassBar, TitleOverlay, SettingsPanel, TouchControls, TouchThumbstick, TouchActionButton, CodexPanel
-└── scenes/
-    ├── main.tscn
-    ├── player/player.tscn
-    ├── enemies/    # shroud_sentinel, shroud_stalker, cinder_wraith
-    ├── world/      # hearth_shrine, shroud_zone, discovery_pedestal, build_piece, gather_node
-    └── ui/hud.tscn
-```
-
-## Asset Credits
-- 3D characters, weapons, shield, and dungeon props by **Kay Lousberg (KayKit)** — licensed under **CC0 1.0 Universal (Public Domain)**. See `assets/models/LICENSE_KAYKIT_CC0.txt`.
-- Procedural textures, audio SFX/ambience, shockwave VFX, and vector HUD icons generated directly in GDScript.
+See [CREDITS.md](CREDITS.md) for full CC0, OFL 1.1, and CC-BY 4.0 asset attributions.

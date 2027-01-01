@@ -4,6 +4,7 @@ extends Node
 ## Autoload singleton — intentionally omits class_name.
 
 var _materials: Dictionary = {}
+var _textures: Dictionary = {}
 
 
 func _ready() -> void:
@@ -16,17 +17,24 @@ func get_material(mat_name: String) -> StandardMaterial3D:
 	return _materials.get("stone_ruin", StandardMaterial3D.new()) as StandardMaterial3D
 
 
+func get_texture(mat_name: String) -> ImageTexture:
+	if _textures.has(mat_name):
+		return _textures[mat_name] as ImageTexture
+	return _textures.get("stone_ruin", null) as ImageTexture
+
+
 func _build_all_materials() -> void:
-	_materials["grass"] = _make_textured_mat(_gen_noise_img(Color(0.22, 0.37, 0.18), Color(0.36, 0.54, 0.25), 0.09, 11, true), Vector3(0.22, 0.22, 0.22), 0.92, 0.0)
-	_materials["cobble"] = _make_textured_mat(_gen_cobble_img(Color(0.38, 0.36, 0.33), Color(0.56, 0.53, 0.46), Color(0.22, 0.21, 0.2)), Vector3(0.32, 0.32, 0.32), 0.86, 0.04)
-	_materials["stone_ruin"] = _make_textured_mat(_gen_cobble_img(Color(0.32, 0.31, 0.3), Color(0.46, 0.43, 0.39), Color(0.18, 0.17, 0.18)), Vector3(0.25, 0.25, 0.25), 0.92, 0.02)
-	_materials["shroud_basalt"] = _make_textured_mat(_gen_noise_img(Color(0.14, 0.12, 0.2), Color(0.26, 0.2, 0.34), 0.1, 47, false), Vector3(0.18, 0.18, 0.18), 0.9, 0.08)
-	_materials["wood"] = _make_textured_mat(_gen_wood_img(Color(0.31, 0.2, 0.12), Color(0.52, 0.36, 0.22)), Vector3(0.4, 0.4, 0.4), 0.88, 0.0)
+	_materials["grass"] = _make_textured_mat("grass", _gen_noise_img(Color(0.22, 0.37, 0.18), Color(0.36, 0.54, 0.25), 0.09, 11, true), Vector3(0.22, 0.22, 0.22), 0.92, 0.0)
+	_materials["cobble"] = _make_textured_mat("cobble", _gen_cobble_img(Color(0.38, 0.36, 0.33), Color(0.56, 0.53, 0.46), Color(0.22, 0.21, 0.2)), Vector3(0.32, 0.32, 0.32), 0.86, 0.04)
+	_materials["stone_ruin"] = _make_textured_mat("stone_ruin", _gen_cobble_img(Color(0.32, 0.31, 0.3), Color(0.46, 0.43, 0.39), Color(0.18, 0.17, 0.18)), Vector3(0.25, 0.25, 0.25), 0.92, 0.02)
+	_materials["shroud_basalt"] = _make_textured_mat("shroud_basalt", _gen_noise_img(Color(0.14, 0.12, 0.2), Color(0.26, 0.2, 0.34), 0.1, 47, false), Vector3(0.18, 0.18, 0.18), 0.9, 0.08)
+	_materials["wood"] = _make_textured_mat("wood", _gen_wood_img(Color(0.31, 0.2, 0.12), Color(0.52, 0.36, 0.22)), Vector3(0.4, 0.4, 0.4), 0.88, 0.0)
 
 
-func _make_textured_mat(img: Image, tri_scale: Vector3, roughness: float, metallic: float) -> StandardMaterial3D:
+func _make_textured_mat(mat_key: String, img: Image, tri_scale: Vector3, roughness: float, metallic: float) -> StandardMaterial3D:
 	img.generate_mipmaps()
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_textures[mat_key] = tex
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = tex
 	mat.uv1_triplanar = true

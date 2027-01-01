@@ -34,6 +34,8 @@ func _default_character() -> Dictionary:
 		"weapon_mastery": {"iron_longsword": 0},
 		"weapon_upgrades": {},
 		"discovered_synergies": [],
+		"discovered_talismans": [],
+		"equipped_talisman": "",
 		"materials": _default_materials(),
 		"bestiary": []
 	}
@@ -42,7 +44,9 @@ func _default_character() -> Dictionary:
 func _default_world() -> Dictionary:
 	return {
 		"placed_pieces": [],
-		"cleared_shroud_zones": []
+		"cleared_shroud_zones": [],
+		"rescued_npcs": [],
+		"opened_chests": []
 	}
 
 
@@ -254,6 +258,58 @@ func mark_shroud_cleared(zone_id: String) -> void:
 func is_shroud_cleared(zone_id: String) -> bool:
 	var zones: Array = world_data.get("cleared_shroud_zones", []) as Array
 	return zones.has(zone_id)
+
+
+func is_npc_rescued(npc_id: String) -> bool:
+	var npcs: Array = world_data.get("rescued_npcs", []) as Array
+	return npcs.has(npc_id)
+
+
+func mark_npc_rescued(npc_id: String) -> void:
+	var npcs: Array = world_data.get("rescued_npcs", []) as Array
+	if not npcs.has(npc_id):
+		npcs.append(npc_id)
+		world_data["rescued_npcs"] = npcs
+		save_world()
+
+
+func is_chest_opened(chest_id: String) -> bool:
+	var chests: Array = world_data.get("opened_chests", []) as Array
+	return chests.has(chest_id)
+
+
+func mark_chest_opened(chest_id: String) -> void:
+	var chests: Array = world_data.get("opened_chests", []) as Array
+	if not chests.has(chest_id):
+		chests.append(chest_id)
+		world_data["opened_chests"] = chests
+		save_world()
+
+
+func get_discovered_talismans() -> Array:
+	var list: Array = character_data.get("discovered_talismans", []) as Array
+	return list
+
+
+func discover_talisman(talisman_id: String) -> bool:
+	var list: Array = character_data.get("discovered_talismans", []) as Array
+	var is_new: bool = not list.has(talisman_id)
+	if is_new:
+		list.append(talisman_id)
+		character_data["discovered_talismans"] = list
+		if str(character_data.get("equipped_talisman", "")) == "":
+			character_data["equipped_talisman"] = talisman_id
+		save_character()
+	return is_new
+
+
+func get_equipped_talisman() -> String:
+	return str(character_data.get("equipped_talisman", ""))
+
+
+func set_equipped_talisman(talisman_id: String) -> void:
+	character_data["equipped_talisman"] = talisman_id
+	save_character()
 
 
 func _read_json(path: String) -> Variant:

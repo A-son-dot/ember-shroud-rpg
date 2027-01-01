@@ -71,11 +71,19 @@ var frost_ward_charges: int = 0
 var state: State = State.LOCOMOTION
 var state_timer: float = 0.0
 var hitstop_timer: float = 0.0
+var slowmo_timer: float = 0.0
+var footstep_timer: float = 0.0
 var invulnerable_timer: float = 0.0
 var parry_window_timer: float = 0.0
 var rune_cooldown_timer: float = 0.0
 var stamina_regen_delay: float = 0.0
 var anim_time: float = 0.0
+
+const TALISMAN_NAMES: Dictionary = {
+	"ember_crest": "Ember Crest (Parry ignites blade + 25 Focus)",
+	"frost_feather": "Frost Feather (Glider -50% stam + Frost Nova)",
+	"warden_signet": "Warden Signet (Heavy/Riposte heals +10 HP)"
+}
 
 # Combat tracking
 var combo_step: int = 0
@@ -497,7 +505,17 @@ func add_camera_shake(amount: float) -> void:
 	shake_trauma = clampf(shake_trauma + amount, 0.0, 1.0)
 
 
+func _exit_tree() -> void:
+	Engine.time_scale = 1.0
+
+
 func _physics_process(delta: float) -> void:
+	if slowmo_timer > 0.0:
+		slowmo_timer -= delta / maxf(Engine.time_scale, 0.05)
+		if slowmo_timer <= 0.0:
+			slowmo_timer = 0.0
+			Engine.time_scale = 1.0
+
 	anim_time += delta
 	if hitstop_timer > 0.0:
 		hitstop_timer -= delta
@@ -783,8 +801,14 @@ func _state_locomotion(delta: float) -> void:
 			ModelLoader.play_anim(char_anim, ["Jump_Start"], 0.08, 1.3, true)
 		elif Vector2(velocity.x, velocity.z).length() > 0.85:
 			ModelLoader.play_anim(char_anim, ["Running_A", "Walking_A"], 0.12, 1.1)
+			footstep_timer -= delta
+			if footstep_timer <= 0.0 and Vector2(velocity.x, velocity.z).length() > 1.2:
+				footstep_timer = 0.34
+				var on_stone: bool = (global_position.z < -8.0 or Vector2(global_position.x, global_position.z - 22.0).length() < 6.8)
+				SoundManager.play_footstep("stone" if on_stone else "grass")
 		else:
 			ModelLoader.play_anim(char_anim, ["Idle"], 0.16)
+			footstep_timer = 0.08
 
 	if weapon_pivot != null:
 		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3(0.0, 0.0, 0.0), minf(1.0, delta * 12.0))
@@ -868,7 +892,10 @@ func _start_attack(is_heavy: bool, dir: Vector3) -> void:
 		visual_root.rotation.y = atan2(-dir.x, -dir.z)
 
 	var lunge_dir: Vector3 = -visual_root.global_transform.basis.z
-	var lunge_speed: float = 4.6 if is_heavy else 3.2
+	var lunge_speed: float = 4.8 if is_heavy else 3.4
+	if is_heavy and equipped_weapon != null and equipped_weapon.id == "shadow_daggers":
+		lunge_speed = 7.8
+		invulnerable_timer = maxf(invulnerable_timer, 0.18)
 	velocity.x = lunge_dir.x * lunge_speed
 	velocity.z = lunge_dir.z * lunge_speed
 
@@ -910,6 +937,12 @@ func _check_melee_hits() -> void:
 		if body == self or hit_targets.has(body):
 			continue
 
+		if body.is_in_group("destructibles") and body.has_method("smash"):
+			hit_targets.append(body)
+			body.call("smash", self)
+			add_camera_shake(0.14)
+			continue
+
 		if body.is_in_group("gatherables") and body.has_method("harvest"):
 			hit_targets.append(body)
 			body.call("harvest", self)
@@ -932,14 +965,32 @@ func _check_melee_hits() -> void:
 		if oil_timer > 0.0:
 			dmg += 8.0
 
+		var is_riposte: bool = (body.has_method("is_staggered") and bool(body.call("is_staggered")))
+		if is_riposte:
+			dmg *= 2.4
+			SoundManager.play("riposte_crit", 0.04, -1.0)
+			VfxManager.spawn_shockwave(body.global_position + Vector3(0.0, 0.5, 0.0), Color(1.0, 0.88, 0.28), 4.8, 0.45)
+			VfxManager.spawn_damage_number(body.global_position + Vector3(0.0, 3.2, 0.0), "RIPOSTE!", Color(1.0, 0.9, 0.3), 58)
+			add_camera_shake(0.55)
+			Engine.time_scale = 0.38
+			slowmo_timer = 0.15
+		else:
+			SoundManager.play("hit_impact")
+			add_camera_shake(0.28 if current_attack_is_heavy else 0.15)
+
+		if current_attack_is_heavy and equipped_weapon.id == "warden_greataxe":
+			VfxManager.spawn_shockwave(body.global_position + Vector3(0.0, 0.25, 0.0), Color(1.0, 0.62, 0.24), 3.4, 0.35)
+
+		if SaveManager.get_equipped_talisman() == "warden_signet" and (current_attack_is_heavy or is_riposte):
+			hp = minf(max_hp, hp + 10.0)
+			stamina = minf(max_stamina, stamina + 15.0)
+			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.2, 0.0), "+10 HP", Color(0.36, 0.96, 0.52), 34)
+
 		var elem: String = "fire" if oil_timer > 0.0 else equipped_weapon.element_tag
 		var status_to_apply: String = "burning" if oil_timer > 0.0 else ""
 
 		if body.has_method("receive_damage"):
 			body.call("receive_damage", dmg, poise, elem, current_attack_is_heavy, status_to_apply, self)
-
-		SoundManager.play("hit_impact")
-		add_camera_shake(0.28 if current_attack_is_heavy else 0.15)
 
 		var old_lvl: int = mastery_lvl
 		SaveManager.add_weapon_mastery_xp(equipped_weapon.id, 18 if current_attack_is_heavy else 10)
@@ -952,7 +1003,7 @@ func _check_melee_hits() -> void:
 				"Damage increased +8%"
 			)
 
-		hitstop_timer = 0.045 if current_attack_is_heavy else 0.025
+		hitstop_timer = 0.05 if (current_attack_is_heavy or is_riposte) else 0.025
 
 
 func _start_dodge(dir: Vector3) -> void:
@@ -1098,11 +1149,26 @@ func _state_glide(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, forward_dir.z * glide_speed, minf(1.0, delta * 4.0))
 	velocity.y = maxf(velocity.y - gravity * 0.25 * delta, -2.1)
 
-	stamina = maxf(0.0, stamina - 6.5 * delta)
+	var drain: float = 3.25 if SaveManager.get_equipped_talisman() == "frost_feather" else 6.5
+	stamina = maxf(0.0, stamina - drain * delta)
 	stamina_regen_delay = 0.2
 
 	if is_on_floor() or stamina <= 0.5 or Input.is_action_just_pressed("jump"):
+		var landed: bool = is_on_floor()
 		state = State.LOCOMOTION
+		if landed and SaveManager.get_equipped_talisman() == "frost_feather":
+			_trigger_frost_nova()
+
+
+func _trigger_frost_nova() -> void:
+	SoundManager.play("rune_frost")
+	VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.25, 0.0), Color(0.38, 0.85, 1.0), 4.2, 0.44)
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 0.7, 0.0), Color(0.42, 0.88, 1.0), 20, 6.2)
+	add_camera_shake(0.28)
+	for node in get_tree().get_nodes_in_group("enemies"):
+		if node is Node3D and global_position.distance_to((node as Node3D).global_position) <= 4.0:
+			if node.has_method("receive_damage"):
+				node.call("receive_damage", 24.0, 22.0, "frost", false, "chilled", self)
 
 
 func is_parry_active() -> bool:
@@ -1134,6 +1200,12 @@ func receive_attack(
 			VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, -0.5), Color(1.0, 0.88, 0.28), 22, 7.8)
 			VfxManager.spawn_shockwave(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.86, 0.22), 3.6, 0.34)
 			GameEvents.toast_message.emit("PERFECT PARRY!", Color(1.0, 0.85, 0.28))
+			if SaveManager.get_equipped_talisman() == "ember_crest":
+				oil_timer = maxf(oil_timer, 10.0)
+				focus = minf(max_focus, focus + 25.0)
+				_update_blade_material()
+				_emit_loadout()
+				GameEvents.toast_message.emit("Ember Crest ignited blade! (+25 Focus)", Color(1.0, 0.56, 0.16))
 			if attacker != null and attacker.has_method("on_parried"):
 				attacker.call("on_parried", 65.0)
 			return
@@ -1148,15 +1220,20 @@ func receive_attack(
 			attacker.call("apply_status", "chilled")
 		return
 
-	hp = maxf(0.0, hp - damage)
-	state = State.STAGGERED
-	state_timer = 0.26
+	var hyper_armor: bool = (state == State.ATTACK and current_attack_is_heavy and equipped_weapon != null and equipped_weapon.id == "warden_greataxe")
+	var final_dmg: float = damage * (0.5 if hyper_armor else 1.0)
+	hp = maxf(0.0, hp - final_dmg)
+	if not hyper_armor:
+		state = State.STAGGERED
+		state_timer = 0.26
+		ModelLoader.play_anim(char_anim, ["Hit_A", "Hit_B"], 0.05, 1.4, true)
+	else:
+		GameEvents.toast_message.emit("HYPER-ARMOR!", Color(1.0, 0.72, 0.28))
 	hitstop_timer = 0.03
 	add_camera_shake(0.4)
 	SoundManager.play("player_hurt")
-	ModelLoader.play_anim(char_anim, ["Hit_A", "Hit_B"], 0.05, 1.4, true)
 	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.95, 0.22, 0.2), 10, 4.5)
-	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.0, 0.0), "-%.0f" % damage, Color(1.0, 0.3, 0.26), 46)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.0, 0.0), "-%.0f" % final_dmg, Color(1.0, 0.3, 0.26), 46)
 
 	if attacker != null:
 		var push: Vector3 = global_position - attacker.global_position
@@ -1594,9 +1671,42 @@ func _update_prompts() -> void:
 		GameEvents.interact_prompt_changed.emit(text)
 
 
+func discover_talisman(talisman_id: String) -> void:
+	var is_new: bool = SaveManager.discover_talisman(talisman_id)
+	SaveManager.set_equipped_talisman(talisman_id)
+	var label: String = get_talisman_display_name(talisman_id)
+	GameEvents.talisman_changed.emit(label)
+	if is_new:
+		SoundManager.play("discovery_chime")
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.35, 0.0), Color(1.0, 0.86, 0.3), 4.2, 0.48)
+		GameEvents.discovery_unlocked.emit("Talisman Found: %s" % talisman_id.replace("_", " ").capitalize(), label)
+	else:
+		GameEvents.toast_message.emit("Equipped Talisman: %s" % talisman_id.replace("_", " ").capitalize(), Color(1.0, 0.85, 0.36))
+
+
+func cycle_talisman() -> void:
+	var list: Array = SaveManager.get_discovered_talismans()
+	if list.is_empty():
+		GameEvents.toast_message.emit("Find treasure chests or rescue Lyra to unlock Talismans!", Color(0.95, 0.82, 0.42))
+		return
+	var cur: String = SaveManager.get_equipped_talisman()
+	var idx: int = list.find(cur)
+	idx = (idx + 1) % list.size()
+	var next_id: String = str(list[idx])
+	SaveManager.set_equipped_talisman(next_id)
+	GameEvents.talisman_changed.emit(get_talisman_display_name(next_id))
+	SoundManager.play("ui_click")
+	GameEvents.toast_message.emit("Equipped Talisman: %s" % next_id.replace("_", " ").capitalize(), Color(1.0, 0.86, 0.38))
+
+
+func get_talisman_display_name(talisman_id: String) -> String:
+	return str(TALISMAN_NAMES.get(talisman_id, "None"))
+
+
 # --- Signal helpers ---
 
 func _emit_stats() -> void:
+	var cd_max: float = maxf(equipped_rune.cooldown, 0.1) if equipped_rune != null else 1.0
 	GameEvents.player_stats_changed.emit({
 		"hp": hp,
 		"max_hp": max_hp,
@@ -1605,6 +1715,7 @@ func _emit_stats() -> void:
 		"focus": focus,
 		"max_focus": max_focus,
 		"rune_cd": maxf(0.0, rune_cooldown_timer),
+		"rune_cd_ratio": clampf(rune_cooldown_timer / cd_max, 0.0, 1.0),
 		"rested_timer": rested_timer
 	})
 

@@ -25,18 +25,7 @@ func _ready() -> void:
 	offset_bottom = 155.0
 	visible = false
 
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.08, 0.13, 0.95)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(0.84, 0.68, 0.34, 0.88)
-	style.content_margin_left = 20.0
-	style.content_margin_right = 20.0
-	style.content_margin_top = 16.0
-	style.content_margin_bottom = 16.0
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.make_panel_style())
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 14)
@@ -46,8 +35,7 @@ func _ready() -> void:
 	var title: Label = Label.new()
 	title.text = "SETTINGS"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	UITheme.apply_heading(title, 18, Color(1.0, 0.84, 0.42), 2)
 	header.add_child(title)
 
 	var close_btn: TouchActionButton = TouchActionButton.new()

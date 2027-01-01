@@ -140,7 +140,9 @@ func recalculate_comfort() -> void:
 				if "comfort_value" in node:
 					bonus = int(node.get("comfort_value"))
 				score += bonus
-	comfort_level = mini(5, score)
+	var rescued: Array = SaveManager.world_data.get("rescued_npcs", []) as Array
+	score += rescued.size() * 2
+	comfort_level = mini(7, score)
 	GameEvents.comfort_changed.emit(comfort_level, 0.0)
 
 

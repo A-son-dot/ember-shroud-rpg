@@ -27,10 +27,12 @@ enum AIState {
 var hp: float = 340.0
 var posture: float = 0.0
 var state: AIState = AIState.IDLE
+var phase: int = 1
+var attack_counter: int = 0
 var state_timer: float = 0.0
 var hitstop_timer: float = 0.0
 var flash_timer: float = 0.0
-var current_attack_type: int = 0 # 0 = RED Unblockable Slam, 1 = GOLD Parryable Cleave
+var current_attack_type: int = 0 # 0 = RED Slam, 1 = GOLD Parryable Cleave, 2 = Phase II RED Shroud Spikes
 var has_dealt_strike_damage: bool = false
 var target_player: Node3D = null
 
@@ -120,6 +122,10 @@ func is_alive() -> bool:
 	return state != AIState.DEAD
 
 
+func is_staggered() -> bool:
+	return state == AIState.STAGGERED
+
+
 func _physics_process(delta: float) -> void:
 	if state == AIState.DEAD:
 		return
@@ -145,7 +151,8 @@ func _physics_process(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
 
-	var speed_mult: float = 0.65 if chill_timer > 0.0 else 1.0
+	var phase_mult: float = 1.18 if phase >= 2 else 1.0
+	var speed_mult: float = (0.65 if chill_timer > 0.0 else 1.0) * phase_mult
 
 	match state:
 		AIState.IDLE:
@@ -154,17 +161,20 @@ func _physics_process(delta: float) -> void:
 			ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.16)
 			if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range:
 				state = AIState.CHASE
+				SoundManager.set_music_state("boss")
 				emit_target_hud()
 
 		AIState.CHASE:
 			if target_player == null:
 				state = AIState.IDLE
+				SoundManager.set_music_state("shroud")
 			else:
 				var to_p: Vector3 = target_player.global_position - global_position
 				var flat: Vector3 = Vector3(to_p.x, 0.0, to_p.z)
 				var dist: float = flat.length()
-				if dist > aggro_range * 1.4:
+				if dist > aggro_range * 1.45:
 					state = AIState.IDLE
+					SoundManager.set_music_state("shroud")
 				elif dist <= attack_range:
 					_start_telegraph()
 				elif flat.length_squared() > 0.001:
@@ -196,7 +206,7 @@ func _physics_process(delta: float) -> void:
 				_execute_strike_hit()
 			if state_timer <= 0.0:
 				state = AIState.RECOVER
-				state_timer = 0.95
+				state_timer = 0.78 if phase >= 2 else 0.95
 
 		AIState.RECOVER:
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 10.0))
@@ -241,47 +251,115 @@ func _face_direction(dir: Vector3, delta: float, turn_speed: float) -> void:
 
 func _start_telegraph() -> void:
 	state = AIState.TELEGRAPH
-	current_attack_type = (current_attack_type + 1) % 2
-	var is_unblockable: bool = (current_attack_type == 0)
-	state_timer = 0.85 if is_unblockable else 0.72
+	attack_counter += 1
+	if phase >= 2 and attack_counter % 3 == 0:
+		current_attack_type = 2
+	else:
+		current_attack_type = attack_counter % 2
+	var is_unblockable: bool = (current_attack_type != 1)
+	var base_t: float = 0.85 if is_unblockable else 0.72
+	state_timer = base_t * (0.85 if phase >= 2 else 1.0)
 	has_dealt_strike_damage = false
 
-	var tcol: Color = Color(1.0, 0.2, 0.16) if is_unblockable else Color(1.0, 0.84, 0.22)
+	var tcol: Color = Color(0.78, 0.2, 1.0) if current_attack_type == 2 else (Color(1.0, 0.2, 0.16) if is_unblockable else Color(1.0, 0.84, 0.22))
 	if telegraph_mat != null:
 		telegraph_mat.albedo_color = Color(tcol.r, tcol.g, tcol.b, 0.78)
 		telegraph_mat.emission = tcol
 	if overhead_hud != null:
 		overhead_hud.set_cue("dodge" if is_unblockable else "parry")
-	ModelLoader.play_anim(char_anim, ["Taunt", "Spellcast_Raise", "2H_Melee_Idle"], 0.1, 1.3, true)
+	ModelLoader.play_anim(char_anim, ["Taunt", "Spellcast_Raise", "2H_Melee_Idle"], 0.1, 1.35, true)
 
 
 func _start_strike() -> void:
 	state = AIState.STRIKE
 	state_timer = 0.36
 	var fwd: Vector3 = -visual_root.global_transform.basis.z
-	velocity.x = fwd.x * 4.8
-	velocity.z = fwd.z * 4.8
+	if current_attack_type == 2:
+		ModelLoader.play_anim(char_anim, ["Spellcast_Shoot", "Taunt"], 0.05, 1.5, true)
+		_spawn_shroud_spikes()
+		return
+	velocity.x = fwd.x * (5.8 if phase >= 2 else 4.8)
+	velocity.z = fwd.z * (5.8 if phase >= 2 else 4.8)
 	if current_attack_type == 0:
-		ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Chop", "1H_Melee_Attack_Jump_Chop"], 0.05, 1.6, true)
+		ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Chop", "1H_Melee_Attack_Jump_Chop"], 0.05, 1.65, true)
 	else:
-		ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Slice", "1H_Melee_Attack_Slice_Horizontal"], 0.05, 1.6, true)
+		ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Slice", "1H_Melee_Attack_Slice_Horizontal"], 0.05, 1.65, true)
 
 
 func _execute_strike_hit() -> void:
-	if target_player == null or not is_instance_valid(target_player):
+	if target_player == null or not is_instance_valid(target_player) or current_attack_type == 2:
 		return
 	var is_unblockable: bool = (current_attack_type == 0)
 	if is_unblockable:
 		var slam_pos: Vector3 = global_position + Vector3(0.0, 0.28, 0.0) - visual_root.global_transform.basis.z * 1.9
 		VfxManager.spawn_sparks(slam_pos, Color(1.0, 0.28, 0.18), 18, 6.4)
-		VfxManager.spawn_shockwave(slam_pos, Color(1.0, 0.22, 0.18), 4.6, 0.44)
+		VfxManager.spawn_shockwave(slam_pos, Color(1.0, 0.22, 0.18), 4.8, 0.44)
 		if target_player.has_method("add_camera_shake"):
 			target_player.call("add_camera_shake", 0.34)
 	var dist: float = global_position.distance_to(target_player.global_position)
-	var reach: float = 3.7 if is_unblockable else 4.2
+	var reach: float = 3.8 if is_unblockable else 4.2
 	if dist <= reach and target_player.has_method("receive_attack"):
-		var dmg: float = 30.0 if is_unblockable else 22.0
+		var dmg: float = (32.0 if is_unblockable else 24.0) * (1.12 if phase >= 2 else 1.0)
 		target_player.call("receive_attack", dmg, 25.0, self, "shadow", is_unblockable)
+
+
+func _spawn_shroud_spikes() -> void:
+	if target_player == null or not is_instance_valid(target_player):
+		return
+	SoundManager.play("rune_fire", 0.12, -3.0)
+	var base_target: Vector3 = target_player.global_position
+	for i in range(3):
+		var offset: Vector3 = Vector3.ZERO if i == 0 else Vector3(randf_range(-3.2, 3.2), 0.0, randf_range(-3.2, 3.2))
+		var pt: Vector3 = Vector3(base_target.x + offset.x, TerrainBuilder.get_height_at(base_target.x + offset.x, base_target.z + offset.z), base_target.z + offset.z)
+		_spawn_single_spike(pt)
+
+
+func _spawn_single_spike(pos: Vector3) -> void:
+	var warn: MeshInstance3D = MeshInstance3D.new()
+	var tor: TorusMesh = TorusMesh.new()
+	tor.inner_radius = 1.4
+	tor.outer_radius = 1.75
+	warn.mesh = tor
+	var wm: StandardMaterial3D = StandardMaterial3D.new()
+	wm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wm.albedo_color = Color(0.86, 0.24, 1.0, 0.85)
+	wm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	warn.material_override = wm
+	get_parent().add_child(warn)
+	warn.global_position = pos + Vector3(0.0, 0.15, 0.0)
+
+	var tw: Tween = get_tree().create_tween()
+	tw.tween_interval(0.85)
+	tw.tween_callback(func() -> void:
+		if not is_instance_valid(warn):
+			return
+		var erupt_pos: Vector3 = warn.global_position
+		warn.queue_free()
+		VfxManager.spawn_shockwave(erupt_pos, Color(0.78, 0.22, 1.0), 3.4, 0.38)
+		VfxManager.spawn_sparks(erupt_pos + Vector3(0.0, 0.5, 0.0), Color(0.86, 0.35, 1.0), 18, 6.8)
+		SoundManager.play("synergy_boom", 0.12, -5.0)
+		var spire: MeshInstance3D = MeshInstance3D.new()
+		var cyl: CylinderMesh = CylinderMesh.new()
+		cyl.top_radius = 0.08
+		cyl.bottom_radius = 0.65
+		cyl.height = 3.2
+		spire.mesh = cyl
+		var sm: StandardMaterial3D = StandardMaterial3D.new()
+		sm.albedo_color = Color(0.55, 0.16, 0.88)
+		sm.emission_enabled = true
+		sm.emission = Color(0.72, 0.24, 1.0)
+		sm.emission_energy_multiplier = 2.0
+		spire.material_override = sm
+		get_parent().add_child(spire)
+		spire.global_position = erupt_pos + Vector3(0.0, 1.4, 0.0)
+		if target_player != null and is_instance_valid(target_player) and target_player.global_position.distance_to(erupt_pos) <= 2.35:
+			if target_player.has_method("receive_attack"):
+				target_player.call("receive_attack", 26.0, 20.0, self, "shadow", true)
+		var stw: Tween = get_tree().create_tween()
+		stw.tween_interval(0.55)
+		stw.tween_property(spire, "scale", Vector3(0.05, 0.05, 0.05), 0.28)
+		stw.tween_callback(spire.queue_free)
+	)
 
 
 func _update_statuses(delta: float) -> void:
@@ -435,6 +513,17 @@ func _add_posture(amount: float) -> void:
 
 func _apply_hp_loss(amount: float) -> void:
 	hp = maxf(0.0, hp - amount)
+	if phase == 1 and hp > 0.0 and hp <= max_hp * 0.5:
+		phase = 2
+		enemy_name = "Awakened Shroud Sentinel"
+		SoundManager.play("synergy_boom", 0.08, -1.0)
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.5, 0.0), Color(0.82, 0.28, 1.0), 8.2, 0.65)
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 2.0, 0.0), Color(0.88, 0.38, 1.0), 28, 8.0)
+		ModelLoader.play_anim(char_anim, ["Taunt", "Spellcast_Raise"], 0.08, 1.3, true)
+		if target_player != null and target_player.has_method("add_camera_shake"):
+			target_player.call("add_camera_shake", 0.5)
+		GameEvents.discovery_unlocked.emit("AWAKENED PHASE II", "Shroud Sentinel unleashes violet spikes!")
+		emit_target_hud()
 	if hp <= 0.0:
 		_die()
 
@@ -446,6 +535,7 @@ func _die() -> void:
 	if overhead_hud != null:
 		overhead_hud.visible = false
 	ModelLoader.play_anim(char_anim, ["Death_C_Skeletons", "Death_A"], 0.1, 1.0, true)
+	SoundManager.set_music_state("sanctuary")
 	GameEvents.enemy_target_cleared.emit()
 	SaveManager.add_material("shroud_essence", 3)
 	SoundManager.play("discovery_chime")

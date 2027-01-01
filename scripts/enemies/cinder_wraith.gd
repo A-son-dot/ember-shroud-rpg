@@ -14,6 +14,7 @@ var hp: float = 105.0
 var posture: float = 0.0
 var state: AIState = AIState.IDLE
 var state_timer: float = 0.0
+var blink_cooldown: float = 0.0
 var flash_timer: float = 0.0
 var hover_time: float = 0.0
 var base_y: float = 0.0
@@ -70,6 +71,10 @@ func is_alive() -> bool:
 	return state != AIState.DEAD
 
 
+func is_staggered() -> bool:
+	return state == AIState.STAGGERED
+
+
 func _physics_process(delta: float) -> void:
 	if state == AIState.DEAD:
 		return
@@ -78,10 +83,17 @@ func _physics_process(delta: float) -> void:
 		flash_timer -= delta
 	if state_timer > 0.0:
 		state_timer -= delta
+	if blink_cooldown > 0.0:
+		blink_cooldown -= delta
 	global_position.y = base_y + sin(hover_time * 2.8) * 0.26
 
 	_update_statuses(delta)
 	_find_player()
+
+	# Tactical blink away if player closes in
+	if state != AIState.STAGGERED and blink_cooldown <= 0.0 and target_player != null:
+		if global_position.distance_to(target_player.global_position) < 3.6:
+			_blink_evade()
 
 	match state:
 		AIState.IDLE:
@@ -128,6 +140,24 @@ func _physics_process(delta: float) -> void:
 
 	if overhead_hud != null:
 		overhead_hud.update_bars(hp, max_hp, posture, max_posture)
+
+
+func _blink_evade() -> void:
+	blink_cooldown = 7.5
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.4, 0.0), Color(0.75, 0.35, 1.0), 18, 5.8)
+	SoundManager.play("rune_wind", 0.12, -4.0)
+	var away: Vector3 = global_position - target_player.global_position
+	away.y = 0.0
+	if away.length_squared() < 0.01:
+		away = Vector3(1.0, 0.0, 0.0)
+	else:
+		away = away.normalized()
+	var nx: float = clampf(global_position.x + away.x * 6.5, -24.0, 24.0)
+	var nz: float = clampf(global_position.z + away.z * 6.5, -38.0, -14.0)
+	base_y = TerrainBuilder.get_height_at(nx, nz) + 1.6
+	global_position = Vector3(nx, base_y, nz)
+	VfxManager.spawn_shockwave(global_position, Color(0.72, 0.32, 1.0), 3.0, 0.36)
+	_fire_orb()
 
 
 func _fire_orb() -> void:

@@ -14,6 +14,12 @@ signal tapped()
 var touch_index: int = -1
 var is_down: bool = false
 var label_node: Label = null
+var cooldown_ratio: float = 0.0:
+	set(val):
+		var c: float = clampf(val, 0.0, 1.0)
+		if absf(c - cooldown_ratio) > 0.01:
+			cooldown_ratio = c
+			queue_redraw()
 
 
 func _ready() -> void:
@@ -28,20 +34,21 @@ func _ready() -> void:
 	elif icon_type != "" and not is_circle:
 		label_node.offset_left = 22.0
 	label_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label_node.add_theme_font_size_override("font_size", 10 if (icon_type != "" and is_circle) else (13 if is_circle else 11))
-	label_node.add_theme_color_override("font_color", Color(0.98, 0.96, 0.9))
+	UITheme.apply_body(label_node, 10 if (icon_type != "" and is_circle) else (13 if is_circle else 11), Color(0.98, 0.96, 0.9), 2)
 	add_child(label_node)
 
 
 func _draw() -> void:
-	var bg: Color = accent_color if is_down else Color(0.08, 0.09, 0.14, 0.68)
+	var bg: Color = accent_color if is_down else Color(0.07, 0.08, 0.13, 0.72)
 	if is_down:
-		bg.a = 0.85
+		bg.a = 0.86
 	var border: Color = accent_color
-	border.a = 0.95 if is_down else 0.78
+	border.a = 0.96 if is_down else (0.42 if cooldown_ratio > 0.02 else 0.82)
 	if is_circle:
 		var r: float = minf(size.x, size.y) * 0.48
 		draw_circle(size * 0.5, r, bg)
+		if cooldown_ratio > 0.01:
+			draw_arc(size * 0.5, r * 0.65, -PI * 0.5, -PI * 0.5 + TAU * cooldown_ratio, 24, Color(0.02, 0.02, 0.05, 0.72), r * 0.68)
 		draw_arc(size * 0.5, r, 0.0, TAU, 28, border, 2.2)
 		if icon_type != "":
 			var ic: Vector2 = size * 0.5 + Vector2(0.0, -r * 0.18)
@@ -49,6 +56,8 @@ func _draw() -> void:
 	else:
 		var rect: Rect2 = Rect2(Vector2.ZERO, size)
 		draw_rect(rect, bg, true)
+		if cooldown_ratio > 0.01:
+			draw_rect(Rect2(Vector2.ZERO, Vector2(size.x * cooldown_ratio, size.y)), Color(0.02, 0.02, 0.05, 0.62), true)
 		draw_rect(rect, border, false, 1.8)
 		if icon_type != "":
 			var ic_x: float = size.x * 0.5 if label_text == "" else 14.0

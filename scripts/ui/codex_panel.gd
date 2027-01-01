@@ -1,7 +1,7 @@
 class_name CodexPanel
 extends PanelContainer
-## Dark-fantasy Discovery Codex displaying weapons (mastery & forge tier),
-## runes, elemental synergy formulas, Bestiary weaknesses, and materials satchel.
+## Crafted dark-fantasy Warden Codex displaying Weapons, Runes, Talismans (+ Swap button),
+## Elemental Synergies, Hearth Survivors rescue checklist, Bestiary, and Satchel.
 
 signal closed()
 
@@ -13,36 +13,39 @@ func _ready() -> void:
 	anchor_right = 0.5
 	anchor_top = 0.5
 	anchor_bottom = 0.5
-	offset_left = -290.0
-	offset_right = 290.0
-	offset_top = -230.0
-	offset_bottom = 230.0
+	offset_left = -305.0
+	offset_right = 305.0
+	offset_top = -245.0
+	offset_bottom = 245.0
 	visible = false
 
-	var style: StyleBoxFlat = StyleBoxFlat.new()
-	style.bg_color = Color(0.08, 0.08, 0.12, 0.94)
-	style.border_width_left = 2
-	style.border_width_right = 2
-	style.border_width_top = 2
-	style.border_width_bottom = 2
-	style.border_color = Color(0.84, 0.68, 0.32, 0.85)
-	style.content_margin_left = 18.0
-	style.content_margin_right = 18.0
-	style.content_margin_top = 14.0
-	style.content_margin_bottom = 14.0
-	add_theme_stylebox_override("panel", style)
+	add_theme_stylebox_override("panel", UITheme.make_panel_style(Color(0.86, 0.7, 0.34, 0.9), 0.95))
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
 	add_child(vbox)
 
 	var header: HBoxContainer = HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
 	var title: Label = Label.new()
 	title.text = "WARDEN CODEX"
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title.add_theme_font_size_override("font_size", 18)
-	title.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+	UITheme.apply_heading(title, 20, Color(1.0, 0.84, 0.42), 2)
 	header.add_child(title)
+
+	var swap_tal_btn: TouchActionButton = TouchActionButton.new()
+	swap_tal_btn.label_text = "SWAP TALISMAN"
+	swap_tal_btn.action_name = ""
+	swap_tal_btn.accent_color = Color(1.0, 0.78, 0.28)
+	swap_tal_btn.is_circle = false
+	swap_tal_btn.custom_minimum_size = Vector2(126, 32)
+	swap_tal_btn.tapped.connect(func() -> void:
+		var players: Array[Node] = get_tree().get_nodes_in_group("player")
+		if not players.is_empty() and players[0].has_method("cycle_talisman"):
+			players[0].call("cycle_talisman")
+		refresh()
+	)
+	header.add_child(swap_tal_btn)
 
 	var close_btn: TouchActionButton = TouchActionButton.new()
 	close_btn.label_text = "CLOSE"
@@ -61,7 +64,8 @@ func _ready() -> void:
 	content_label = RichTextLabel.new()
 	content_label.bbcode_enabled = true
 	content_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content_label.add_theme_font_size_override("normal_font_size", 14)
+	content_label.add_theme_font_override("normal_font", UITheme.body_font())
+	content_label.add_theme_font_size_override("normal_font_size", 13)
 	content_label.add_theme_color_override("default_color", Color(0.92, 0.9, 0.84))
 	vbox.add_child(content_label)
 
@@ -72,6 +76,30 @@ func refresh() -> void:
 	var data: Dictionary = SaveManager.character_data
 	var lines: Array[String] = []
 
+	lines.append("[color=#ffd266][b]EQUIPPED TALISMAN[/b][/color]")
+	var eq_t: String = SaveManager.get_equipped_talisman()
+	var t_list: Array = SaveManager.get_discovered_talismans()
+	if eq_t == "":
+		lines.append("  • [color=#9999aa]None yet — loot chests (Watchtower / Crypt) or rescue Lyra![/color]")
+	else:
+		var desc_map: Dictionary = {
+			"ember_crest": "Ember Crest — Parry ignites blade (10s) & restores +25 Focus",
+			"frost_feather": "Frost Feather — Glider -50% stamina & landing Frost Nova",
+			"warden_signet": "Warden Signet — Heavy hits & Ripostes heal +10 HP & +15 Stam"
+		}
+		lines.append("  • [color=#ffe07a]%s[/color]  (%d/3 found)" % [str(desc_map.get(eq_t, eq_t)), t_list.size()])
+
+	lines.append("")
+	lines.append("[color=#66f2ff][b]HEARTH SURVIVORS[/b][/color]")
+	var rescued: Array = SaveManager.world_data.get("rescued_npcs", []) as Array
+	for pair in [["blacksmith", "Bram the Forge-Smith", "Near East Overlook · Tempers weapons"], ["alchemist", "Lyra the Herbalist", "Whispering Woods · Crafts Frost Feather & brews"]]:
+		var nid: String = str(pair[0])
+		var nname: String = str(pair[1])
+		var nhint: String = str(pair[2])
+		var tag: String = "[color=#66ff88][RESCUED][/color]" if rescued.has(nid) else "[color=#aaaaaa][MISSING][/color]"
+		lines.append("  %s %s — %s" % [tag, nname, nhint])
+
+	lines.append("")
 	lines.append("[color=#ffd266][b]WEAPONS DISCOVERED[/b][/color]")
 	var w_list: Array = data.get("discovered_weapons", []) as Array
 	for wid in w_list:
@@ -106,9 +134,9 @@ func refresh() -> void:
 	lines.append("[color=#e599ff][b]BESTIARY[/b][/color]")
 	var bestiary: Array = data.get("bestiary", []) as Array
 	var monsters: Array = [
-		["shroud_sentinel", "Shroud Sentinel", "Dodge RED slams · Parry GOLD cleaves · Weak to synergies"],
-		["shroud_stalker", "Shroud Stalker", "Fast prowler · Parry GOLD lunge · Drops Emberbloom"],
-		["cinder_wraith", "Cinder Wraith", "Ranged caster · Parry Shadow Orbs back · Drops Frostmoss"]
+		["shroud_sentinel", "Shroud Sentinel", "2-Phase Boss · Dodge RED slams/spikes · Parry GOLD cleaves"],
+		["shroud_stalker", "Shroud Stalker", "Flanking prowler · Parry GOLD lunge · Drops Emberbloom"],
+		["cinder_wraith", "Cinder Wraith", "Blinking caster · Parry Shadow Orbs back · Drops Frostmoss"]
 	]
 	for m in monsters:
 		var mid: String = str(m[0])

@@ -3,7 +3,7 @@ extends CharacterBody3D
 ## Fast prowler enemy powered by CC0 KayKit Skeleton_Rogue.glb with bone-socketed dagger,
 ## skeletal animations, overhead PARRY/STAGGERED cues, and synergies.
 
-enum AIState { IDLE, CHASE, TELEGRAPH, STRIKE, RECOVER, STAGGERED, DEAD }
+enum AIState { IDLE, CHASE, STRAFE, TELEGRAPH, STRIKE, RECOVER, STAGGERED, DEAD }
 
 @export var enemy_name: String = "Shroud Stalker"
 @export var bestiary_id: String = "shroud_stalker"
@@ -17,6 +17,7 @@ enum AIState { IDLE, CHASE, TELEGRAPH, STRIKE, RECOVER, STAGGERED, DEAD }
 var hp: float = 115.0
 var posture: float = 0.0
 var state: AIState = AIState.IDLE
+var strafe_dir: float = 1.0
 var state_timer: float = 0.0
 var flash_timer: float = 0.0
 var has_hit: bool = false
@@ -90,6 +91,10 @@ func is_alive() -> bool:
 	return state != AIState.DEAD
 
 
+func is_staggered() -> bool:
+	return state == AIState.STAGGERED
+
+
 func _physics_process(delta: float) -> void:
 	if state == AIState.DEAD:
 		return
@@ -117,7 +122,11 @@ func _physics_process(delta: float) -> void:
 				var flat: Vector3 = target_player.global_position - global_position
 				flat.y = 0.0
 				var dist: float = flat.length()
-				if dist <= attack_range:
+				if dist <= attack_range + 2.2 and dist > attack_range:
+					state = AIState.STRAFE
+					strafe_dir = -1.0 if randi() % 2 == 0 else 1.0
+					state_timer = randf_range(0.65, 1.15)
+				elif dist <= attack_range:
 					state = AIState.TELEGRAPH
 					state_timer = 0.56
 					has_hit = false
@@ -132,6 +141,27 @@ func _physics_process(delta: float) -> void:
 					velocity.z = d.z * move_speed * sm
 					_face(d, delta, 10.0)
 					ModelLoader.play_anim(char_anim, ["Running_A", "Walking_A"], 0.12, 1.25 * sm)
+		AIState.STRAFE:
+			if target_player == null:
+				state = AIState.IDLE
+			else:
+				var flat: Vector3 = target_player.global_position - global_position
+				flat.y = 0.0
+				if flat.length_squared() > 0.001:
+					var dir_n: Vector3 = flat.normalized()
+					var perp: Vector3 = Vector3(-dir_n.z * strafe_dir, 0.0, dir_n.x * strafe_dir)
+					var blend_dir: Vector3 = (perp + dir_n * 0.35).normalized()
+					velocity.x = blend_dir.x * move_speed * 0.72 * sm
+					velocity.z = blend_dir.z * move_speed * 0.72 * sm
+					_face(dir_n, delta, 12.0)
+					ModelLoader.play_anim(char_anim, ["Walking_A", "Running_A"], 0.12, 1.2 * sm)
+				if state_timer <= 0.0:
+					state = AIState.TELEGRAPH
+					state_timer = 0.52
+					has_hit = false
+					if overhead_hud != null:
+						overhead_hud.set_cue("parry")
+					ModelLoader.play_anim(char_anim, ["Taunt", "Idle_Combat"], 0.08, 1.4, true)
 		AIState.TELEGRAPH:
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 10.0))
 			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 10.0))
@@ -157,10 +187,13 @@ func _physics_process(delta: float) -> void:
 					target_player.call("receive_attack", 14.0, 12.0, self, "shadow", false)
 			if state_timer <= 0.0:
 				state = AIState.RECOVER
-				state_timer = 0.72
+				state_timer = 0.65
+				var back: Vector3 = visual_root.global_transform.basis.z
+				velocity.x = back.x * 5.2
+				velocity.z = back.z * 5.2
 		AIState.RECOVER:
-			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
-			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
+			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 6.0))
+			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 6.0))
 			ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.14)
 			if state_timer <= 0.0:
 				state = AIState.CHASE
