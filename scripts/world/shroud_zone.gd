@@ -50,6 +50,7 @@ func _on_body_entered(body: Node3D) -> void:
 	if body.is_in_group("player"):
 		player_inside = true
 		player_ref = body
+		SoundManager.set_shroud_ambience(not is_cleared)
 		if not is_cleared:
 			GameEvents.toast_message.emit("Entered the Shroud — stay vigilant!", Color(0.74, 0.42, 0.98))
 
@@ -57,6 +58,7 @@ func _on_body_entered(body: Node3D) -> void:
 func _on_body_exited(body: Node3D) -> void:
 	if body.is_in_group("player"):
 		player_inside = false
+		SoundManager.set_shroud_ambience(false)
 		GameEvents.shroud_state_changed.emit(false, time_left, max_time)
 
 
@@ -92,6 +94,7 @@ func clear_shroud() -> void:
 		return
 	is_cleared = true
 	player_inside = false
+	SoundManager.set_shroud_ambience(false)
 	SaveManager.mark_shroud_cleared(zone_id)
 	GameEvents.shroud_state_changed.emit(false, max_time, max_time)
 	GameEvents.shroud_cleared.emit(zone_id)

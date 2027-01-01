@@ -1,6 +1,6 @@
 extends Node
 ## Lightweight procedural audio synthesizer (zero external audio files needed).
-## Pre-synthesizes 16-bit mono 22050 Hz WAV clips on startup and plays via a pooled AudioStreamPlayer array.
+## Includes pooled SFX players, master volume control, and looping sanctuary/Shroud ambience.
 ## Autoload singleton — intentionally omits class_name.
 
 const SAMPLE_RATE: int = 22050
@@ -11,6 +11,11 @@ var pool: Array[AudioStreamPlayer] = []
 var next_player_idx: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
+var _ambience_player: AudioStreamPlayer = null
+var _sanctuary_loop: AudioStreamWAV = null
+var _shroud_loop: AudioStreamWAV = null
+var _in_shroud_amb: bool = false
+
 
 func _ready() -> void:
 	rng.randomize()
@@ -20,6 +25,24 @@ func _ready() -> void:
 		add_child(p)
 		pool.append(p)
 	_synthesize_all()
+	_setup_ambience()
+
+
+func set_master_volume_linear(linear: float) -> void:
+	var v: float = clampf(linear, 0.0, 1.0)
+	if v <= 0.01:
+		AudioServer.set_bus_mute(0, true)
+	else:
+		AudioServer.set_bus_mute(0, false)
+		AudioServer.set_bus_volume_db(0, linear_to_db(v))
+
+
+func set_shroud_ambience(in_shroud: bool) -> void:
+	if _ambience_player == null or in_shroud == _in_shroud_amb:
+		return
+	_in_shroud_amb = in_shroud
+	_ambience_player.stream = _shroud_loop if in_shroud else _sanctuary_loop
+	_ambience_player.play()
 
 
 func play(sound_name: String, pitch_jitter: float = 0.08, volume_db: float = -4.0) -> void:
@@ -31,6 +54,17 @@ func play(sound_name: String, pitch_jitter: float = 0.08, volume_db: float = -4.
 	p.volume_db = volume_db
 	p.pitch_scale = maxf(0.5, 1.0 + rng.randf_range(-pitch_jitter, pitch_jitter))
 	p.play()
+
+
+func _setup_ambience() -> void:
+	_sanctuary_loop = _make_ambient_loop(110.0, 165.0, 0.08)
+	_shroud_loop = _make_ambient_loop(68.0, 101.0, 0.14)
+	_ambience_player = AudioStreamPlayer.new()
+	_ambience_player.bus = "Master"
+	_ambience_player.stream = _sanctuary_loop
+	_ambience_player.volume_db = -21.0
+	add_child(_ambience_player)
+	_ambience_player.play()
 
 
 func _synthesize_all() -> void:
@@ -52,12 +86,16 @@ func _synthesize_all() -> void:
 	clips["ui_click"] = _make_tone_burst(0.05, 720.0, 520.0, 0.22, 0.0)
 
 
-func _finalize_wav(samples: PackedByteArray) -> AudioStreamWAV:
+func _finalize_wav(samples: PackedByteArray, looping: bool = false) -> AudioStreamWAV:
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = samples
+	if looping:
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		wav.loop_begin = 0
+		wav.loop_end = int(samples.size() / 2.0)
 	return wav
 
 
@@ -65,6 +103,21 @@ func _write_sample(buf: PackedByteArray, idx: int, val: float) -> void:
 	var clamped: float = clampf(val, -1.0, 1.0)
 	var s: int = int(clamped * 32767.0)
 	buf.encode_s16(idx * 2, s)
+
+
+func _make_ambient_loop(freq_a: float, freq_b: float, noise_mix: float) -> AudioStreamWAV:
+	var count: int = SAMPLE_RATE * 2
+	var buf: PackedByteArray = PackedByteArray()
+	buf.resize(count * 2)
+	var lp: float = 0.0
+	for i in range(count):
+		var sec: float = float(i) / float(SAMPLE_RATE)
+		var lfo: float = 0.65 + 0.35 * sin(TAU * 0.5 * sec)
+		var drone: float = (sin(TAU * freq_a * sec) * 0.6 + sin(TAU * freq_b * sec) * 0.4) * lfo
+		var raw: float = rng.randf_range(-1.0, 1.0)
+		lp += 0.025 * (raw - lp)
+		_write_sample(buf, i, (drone * 0.38 + lp * noise_mix * 2.0))
+	return _finalize_wav(buf, true)
 
 
 func _make_tone_burst(duration: float, freq_start: float, freq_end: float, amp: float, noise_mix: float) -> AudioStreamWAV:

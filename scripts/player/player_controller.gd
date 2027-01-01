@@ -1,8 +1,8 @@
 class_name PlayerController
 extends CharacterBody3D
-## Classless action-RPG player controller: Souls melee + weapon ribbon trail,
-## Witcher oils/alchemy/runes, Enshrouded glider & 6-piece snap-building,
-## camera shake, lock-on diamond, and shared Touch/Gamepad/PC input.
+## Classless action-RPG player controller with bundled CC0 KayKit Knight model,
+## 76 real skeletal animations, bone-socketed weapons/shield, weapon ribbon trail,
+## shockwaves, audio/VFX, Witcher oils/alchemy/runes, glider, and 6-piece building.
 
 enum State {
 	LOCOMOTION,
@@ -26,6 +26,12 @@ const ALL_RUNES: Array[String] = [
 	"res://resources/runes/frost_ward.tres",
 	"res://resources/runes/gale_step.tres"
 ]
+const WEAPON_GLTF_MAP: Dictionary = {
+	"iron_longsword": "res://assets/models/weapons/sword_1handed.gltf",
+	"warden_greataxe": "res://assets/models/weapons/axe_2handed.gltf",
+	"shadow_daggers": "res://assets/models/weapons/dagger.gltf"
+}
+const SHIELD_GLTF: String = "res://assets/models/weapons/shield_badge.gltf"
 const BUILD_TYPES: Array[String] = [
 	"floor", "wall", "roof", "brazier", "alchemy_table", "forge_anvil"
 ]
@@ -44,6 +50,8 @@ const FORGE_UPGRADE_COST: Dictionary = {"stone": 2, "shroud_essence": 1}
 @export var jump_velocity: float = 7.4
 @export var gravity: float = 20.0
 @export var camera_sensitivity: float = 0.0055
+
+var camera_sensitivity_multiplier: float = 1.0
 
 var max_hp: float = 120.0
 var hp: float = 120.0
@@ -108,13 +116,22 @@ var nearby_interactables: Array[Node] = []
 var last_prompt_text: String = ""
 var stats_emit_timer: float = 0.0
 
-# Procedural nodes
+# Nodes
 @onready var cam_pivot: Node3D = $CameraPivot
 @onready var spring_arm: SpringArm3D = $CameraPivot/SpringArm3D
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 
 var visual_root: Node3D = null
 var fallback_rig: Node3D = null
+var char_model: Node3D = null
+var char_anim: AnimationPlayer = null
+var char_skeleton: Skeleton3D = null
+var hand_weapon_holder: Node3D = null
+var hand_shield_holder: Node3D = null
+var current_weapon_model: Node3D = null
+var current_shield_model: Node3D = null
+var using_kaykit_model: bool = false
+
 var body_mesh: MeshInstance3D = null
 var cloak_mesh: MeshInstance3D = null
 var weapon_pivot: Node3D = null
@@ -207,7 +224,6 @@ func _build_visuals() -> void:
 	var gold_mat: StandardMaterial3D = _make_mat(Color(0.84, 0.67, 0.26), 0.35, 0.65)
 	var skin_mat: StandardMaterial3D = _make_mat(Color(0.88, 0.72, 0.58), 0.7)
 
-	# Torso
 	body_mesh = MeshInstance3D.new()
 	var torso: CapsuleMesh = CapsuleMesh.new()
 	torso.radius = 0.36
@@ -217,7 +233,6 @@ func _build_visuals() -> void:
 	body_mesh.position = Vector3(0.0, 0.92, 0.0)
 	fallback_rig.add_child(body_mesh)
 
-	# Chunky shoulder pauldrons
 	for side in [-1.0, 1.0]:
 		var pauldron: MeshInstance3D = MeshInstance3D.new()
 		var pbox: BoxMesh = BoxMesh.new()
@@ -227,25 +242,6 @@ func _build_visuals() -> void:
 		pauldron.position = Vector3(side * 0.42, 1.28, 0.0)
 		fallback_rig.add_child(pauldron)
 
-	# Head & hood
-	var head: MeshInstance3D = MeshInstance3D.new()
-	var hmesh: SphereMesh = SphereMesh.new()
-	hmesh.radius = 0.24
-	hmesh.height = 0.48
-	head.mesh = hmesh
-	head.material_override = skin_mat
-	head.position = Vector3(0.0, 1.68, 0.0)
-	fallback_rig.add_child(head)
-
-	var helm: MeshInstance3D = MeshInstance3D.new()
-	var helm_box: BoxMesh = BoxMesh.new()
-	helm_box.size = Vector3(0.52, 0.28, 0.52)
-	helm.mesh = helm_box
-	helm.material_override = cloak_mat
-	helm.position = Vector3(0.0, 1.8, 0.04)
-	fallback_rig.add_child(helm)
-
-	# Cloak cape
 	cloak_mesh = MeshInstance3D.new()
 	var cbox: BoxMesh = BoxMesh.new()
 	cbox.size = Vector3(0.76, 1.15, 0.12)
@@ -255,21 +251,35 @@ func _build_visuals() -> void:
 	cloak_mesh.rotation_degrees = Vector3(10.0, 0.0, 0.0)
 	fallback_rig.add_child(cloak_mesh)
 
-	# Optional drop-in CC0 KayKit/Quaternius .glb override
-	ModelLoader.try_attach_glb(visual_root, "res://assets/models/player.glb", fallback_rig)
+	var head: MeshInstance3D = MeshInstance3D.new()
+	var hmesh: SphereMesh = SphereMesh.new()
+	hmesh.radius = 0.24
+	hmesh.height = 0.48
+	head.mesh = hmesh
+	head.material_override = skin_mat
+	head.position = Vector3(0.0, 1.68, 0.0)
+	fallback_rig.add_child(head)
 
-	# Weapon pivot on right hand (kept visible so weapon swaps & oil always show!)
+	# Load bundled CC0 KayKit Knight animated model
+	var info: Dictionary = ModelLoader.attach_character_glb(visual_root, "res://assets/models/player.glb", fallback_rig, Vector3(0.95, 0.95, 0.95))
+	if not info.is_empty():
+		using_kaykit_model = true
+		char_model = info.get("model") as Node3D
+		char_anim = info.get("anim") as AnimationPlayer
+		char_skeleton = info.get("skeleton") as Skeleton3D
+		hand_weapon_holder = Node3D.new()
+		ModelLoader.attach_to_bone(char_skeleton, ["handslot.r", "hand.r"], hand_weapon_holder)
+		hand_shield_holder = Node3D.new()
+		ModelLoader.attach_to_bone(char_skeleton, ["handslot.l", "hand.l"], hand_shield_holder)
+		current_shield_model = ModelLoader.try_attach_prop(hand_shield_holder, SHIELD_GLTF)
+		if current_shield_model != null:
+			current_shield_model.visible = false
+		ModelLoader.play_anim(char_anim, ["Idle"], 0.1)
+
+	# Weapon pivot & markers (used by fallback mesh AND ribbon trail!)
 	weapon_pivot = Node3D.new()
 	weapon_pivot.position = Vector3(0.48, 1.08, -0.15)
 	visual_root.add_child(weapon_pivot)
-
-	var hilt: MeshInstance3D = MeshInstance3D.new()
-	var hilt_mesh: BoxMesh = BoxMesh.new()
-	hilt_mesh.size = Vector3(0.32, 0.08, 0.08)
-	hilt.mesh = hilt_mesh
-	hilt.material_override = gold_mat
-	hilt.position = Vector3(0.0, 0.0, -0.25)
-	weapon_pivot.add_child(hilt)
 
 	blade_mat = _make_mat(Color(0.8, 0.84, 0.9), 0.25, 0.8)
 	blade_mesh = MeshInstance3D.new()
@@ -278,6 +288,7 @@ func _build_visuals() -> void:
 	blade_mesh.mesh = bmesh
 	blade_mesh.material_override = blade_mat
 	blade_mesh.position = Vector3(0.0, 0.0, -0.98)
+	blade_mesh.visible = not using_kaykit_model
 	weapon_pivot.add_child(blade_mesh)
 
 	blade_base_marker = Node3D.new()
@@ -295,16 +306,16 @@ func _build_visuals() -> void:
 
 	# Enshrouded-style Glider Wings
 	glider_mesh = Node3D.new()
-	glider_mesh.position = Vector3(0.0, 1.9, 0.1)
+	glider_mesh.position = Vector3(0.0, 2.05, 0.1)
 	glider_mesh.visible = false
-	var wing_mat: StandardMaterial3D = _make_mat(Color(0.9, 0.72, 0.34), 0.65)
+	var wing_mat: StandardMaterial3D = _make_mat(Color(0.92, 0.74, 0.34), 0.65)
 	for side in [-1.0, 1.0]:
 		var wing: MeshInstance3D = MeshInstance3D.new()
 		var wbox: BoxMesh = BoxMesh.new()
-		wbox.size = Vector3(1.55, 0.07, 0.82)
+		wbox.size = Vector3(1.65, 0.07, 0.85)
 		wing.mesh = wbox
 		wing.material_override = wing_mat
-		wing.position = Vector3(side * 0.82, 0.0, 0.0)
+		wing.position = Vector3(side * 0.88, 0.0, 0.0)
 		wing.rotation_degrees = Vector3(0.0, side * -12.0, side * 8.0)
 		glider_mesh.add_child(wing)
 	visual_root.add_child(glider_mesh)
@@ -312,8 +323,8 @@ func _build_visuals() -> void:
 	# Frost Ward sphere aura
 	ward_mesh = MeshInstance3D.new()
 	var wsph: SphereMesh = SphereMesh.new()
-	wsph.radius = 0.95
-	wsph.height = 1.9
+	wsph.radius = 1.05
+	wsph.height = 2.1
 	ward_mesh.mesh = wsph
 	var wmat: StandardMaterial3D = StandardMaterial3D.new()
 	wmat.albedo_color = Color(0.32, 0.78, 1.0, 0.25)
@@ -323,22 +334,22 @@ func _build_visuals() -> void:
 	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	wmat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	ward_mesh.material_override = wmat
-	ward_mesh.position = Vector3(0.0, 1.0, 0.0)
+	ward_mesh.position = Vector3(0.0, 1.05, 0.0)
 	ward_mesh.visible = false
 	visual_root.add_child(ward_mesh)
 
 	# Parry gold ring aura
 	parry_mesh = MeshInstance3D.new()
 	var ptor: TorusMesh = TorusMesh.new()
-	ptor.inner_radius = 0.55
-	ptor.outer_radius = 0.7
+	ptor.inner_radius = 0.6
+	ptor.outer_radius = 0.78
 	parry_mesh.mesh = ptor
 	var pmat: StandardMaterial3D = _make_mat(Color(1.0, 0.86, 0.35), 0.25, 0.6)
 	pmat.emission_enabled = true
 	pmat.emission = Color(1.0, 0.78, 0.25)
-	pmat.emission_energy_multiplier = 2.0
+	pmat.emission_energy_multiplier = 2.2
 	parry_mesh.material_override = pmat
-	parry_mesh.position = Vector3(0.0, 1.1, -0.7)
+	parry_mesh.position = Vector3(0.0, 1.15, -0.75)
 	parry_mesh.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 	parry_mesh.visible = false
 	visual_root.add_child(parry_mesh)
@@ -405,14 +416,23 @@ func _build_ghost_preview() -> void:
 
 
 func _apply_weapon_visuals() -> void:
-	if equipped_weapon == null or blade_mesh == null or blade_mat == null:
+	if equipped_weapon == null:
 		return
-	var bmesh: BoxMesh = BoxMesh.new()
-	bmesh.size = Vector3(equipped_weapon.blade_width, 0.07, equipped_weapon.blade_length)
-	blade_mesh.mesh = bmesh
-	blade_mesh.position = Vector3(0.0, 0.0, -0.25 - equipped_weapon.blade_length * 0.5)
+	if blade_mesh != null:
+		var bmesh: BoxMesh = BoxMesh.new()
+		bmesh.size = Vector3(equipped_weapon.blade_width, 0.07, equipped_weapon.blade_length)
+		blade_mesh.mesh = bmesh
+		blade_mesh.position = Vector3(0.0, 0.0, -0.25 - equipped_weapon.blade_length * 0.5)
 	if blade_tip_marker != null:
 		blade_tip_marker.position = Vector3(0.0, 0.0, -0.25 - equipped_weapon.blade_length)
+
+	if using_kaykit_model and hand_weapon_holder != null:
+		if current_weapon_model != null and is_instance_valid(current_weapon_model):
+			current_weapon_model.queue_free()
+			current_weapon_model = null
+		var gltf_path: String = str(WEAPON_GLTF_MAP.get(equipped_weapon.id, WEAPON_GLTF_MAP["iron_longsword"]))
+		current_weapon_model = ModelLoader.try_attach_prop(hand_weapon_holder, gltf_path)
+
 	_update_blade_material()
 
 	if hitbox_shape != null and hitbox_shape.shape is BoxShape3D:
@@ -422,18 +442,24 @@ func _apply_weapon_visuals() -> void:
 
 
 func _update_blade_material() -> void:
-	if blade_mat == null or equipped_weapon == null:
+	if equipped_weapon == null:
 		return
 	if oil_timer > 0.0:
-		blade_mat.albedo_color = Color(1.0, 0.55, 0.16)
-		blade_mat.emission_enabled = true
-		blade_mat.emission = Color(1.0, 0.36, 0.08)
-		blade_mat.emission_energy_multiplier = 2.0
+		if blade_mat != null:
+			blade_mat.albedo_color = Color(1.0, 0.55, 0.16)
+			blade_mat.emission_enabled = true
+			blade_mat.emission = Color(1.0, 0.36, 0.08)
+			blade_mat.emission_energy_multiplier = 2.0
+		if current_weapon_model != null:
+			ModelLoader.set_model_emission(current_weapon_model, true, Color(1.0, 0.45, 0.12), 1.6)
 		if ribbon_trail != null:
-			ribbon_trail.set_trail_color(Color(1.0, 0.48, 0.12, 0.9))
+			ribbon_trail.set_trail_color(Color(1.0, 0.48, 0.12, 0.92))
 	else:
-		blade_mat.albedo_color = equipped_weapon.blade_color
-		blade_mat.emission_enabled = false
+		if blade_mat != null:
+			blade_mat.albedo_color = equipped_weapon.blade_color
+			blade_mat.emission_enabled = false
+		if current_weapon_model != null:
+			ModelLoader.set_model_emission(current_weapon_model, false)
 		if ribbon_trail != null:
 			var c: Color = equipped_weapon.blade_color.lightened(0.25)
 			if equipped_weapon.element_tag == "shadow":
@@ -463,8 +489,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func add_camera_look(delta: Vector2) -> void:
 	if locked_target != null:
 		return
-	cam_yaw -= delta.x
-	cam_pitch = clampf(cam_pitch - delta.y, -1.05, 0.35)
+	cam_yaw -= delta.x * camera_sensitivity_multiplier
+	cam_pitch = clampf(cam_pitch - delta.y * camera_sensitivity_multiplier, -1.05, 0.35)
 
 
 func add_camera_shake(amount: float) -> void:
@@ -511,21 +537,16 @@ func _physics_process(delta: float) -> void:
 
 
 func _update_procedural_anim(delta: float) -> void:
-	if cloak_mesh != null:
-		var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
-		var target_cloak_x: float = 0.16 + minf(0.45, horiz_speed * 0.06) + sin(anim_time * (8.0 if state == State.GLIDE else 4.2)) * (0.14 if horiz_speed > 0.5 else 0.03)
-		if state == State.GLIDE:
-			target_cloak_x = 0.92 + sin(anim_time * 10.0) * 0.08
-		cloak_mesh.rotation.x = lerpf(cloak_mesh.rotation.x, target_cloak_x, minf(1.0, delta * 10.0))
+	if current_shield_model != null:
+		current_shield_model.visible = (state == State.PARRY)
 
-	if fallback_rig != null and state == State.LOCOMOTION:
-		var horiz: float = Vector2(velocity.x, velocity.z).length()
-		var bob: float = sin(anim_time * 10.0) * 0.05 if horiz > 0.8 else sin(anim_time * 2.4) * 0.02
-		fallback_rig.position.y = lerpf(fallback_rig.position.y, bob, minf(1.0, delta * 10.0))
-		fallback_rig.rotation.x = lerpf(fallback_rig.rotation.x, -0.09 if horiz > 1.2 else 0.0, minf(1.0, delta * 8.0))
-	elif fallback_rig != null:
-		fallback_rig.position.y = lerpf(fallback_rig.position.y, 0.0, minf(1.0, delta * 10.0))
-		fallback_rig.rotation.x = lerpf(fallback_rig.rotation.x, 0.0, minf(1.0, delta * 10.0))
+	if not using_kaykit_model:
+		if cloak_mesh != null:
+			var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+			var target_cloak_x: float = 0.16 + minf(0.45, horiz_speed * 0.06) + sin(anim_time * (8.0 if state == State.GLIDE else 4.2)) * (0.14 if horiz_speed > 0.5 else 0.03)
+			if state == State.GLIDE:
+				target_cloak_x = 0.92 + sin(anim_time * 10.0) * 0.08
+			cloak_mesh.rotation.x = lerpf(cloak_mesh.rotation.x, target_cloak_x, minf(1.0, delta * 10.0))
 
 
 func _update_timers(delta: float) -> void:
@@ -565,7 +586,6 @@ func _update_timers(delta: float) -> void:
 			if rune_flash_timer <= 0.0:
 				rune_flash_mesh.visible = false
 
-	# Stamina & focus regen
 	if stamina_regen_delay > 0.0:
 		stamina_regen_delay -= delta
 	else:
@@ -582,11 +602,10 @@ func _update_timers(delta: float) -> void:
 
 
 func _update_camera(delta: float) -> void:
-	# Right stick / arrow key look
 	var look_vec: Vector2 = Input.get_vector("cam_left", "cam_right", "cam_up", "cam_down")
 	if look_vec.length_squared() > 0.001 and locked_target == null:
-		cam_yaw -= look_vec.x * 2.4 * delta
-		cam_pitch = clampf(cam_pitch - look_vec.y * 1.8 * delta, -1.05, 0.35)
+		cam_yaw -= look_vec.x * 2.4 * camera_sensitivity_multiplier * delta
+		cam_pitch = clampf(cam_pitch - look_vec.y * 1.8 * camera_sensitivity_multiplier * delta, -1.05, 0.35)
 
 	if locked_target != null:
 		if not is_instance_valid(locked_target) or (locked_target.has_method("is_alive") and not bool(locked_target.call("is_alive"))):
@@ -605,17 +624,15 @@ func _update_camera(delta: float) -> void:
 	if lock_reticle != null:
 		if locked_target != null and is_instance_valid(locked_target):
 			lock_reticle.visible = true
-			lock_reticle.global_position = locked_target.global_position + Vector3(0.0, 2.7 + sin(anim_time * 5.0) * 0.14, 0.0)
+			lock_reticle.global_position = locked_target.global_position + Vector3(0.0, 2.8 + sin(anim_time * 5.0) * 0.14, 0.0)
 			lock_reticle.rotation = Vector3(0.7, anim_time * 3.0, 0.7)
 		else:
 			lock_reticle.visible = false
 
-	# Dynamic camera zoom for lock-on & gliding
 	if spring_arm != null:
 		var target_len: float = 7.6 if (locked_target != null or state == State.GLIDE) else 6.2
 		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_len, minf(1.0, delta * 4.5))
 
-	# Camera shake decay
 	if camera != null:
 		if shake_trauma > 0.0:
 			shake_trauma = maxf(0.0, shake_trauma - delta * 2.4)
@@ -754,6 +771,7 @@ func _state_locomotion(delta: float) -> void:
 
 	if not is_on_floor():
 		velocity.y -= gravity * delta
+		ModelLoader.play_anim(char_anim, ["Jump_Idle", "Jump_Start"], 0.12)
 		if Input.is_action_just_pressed("jump") and velocity.y < 1.5 and stamina > 8.0:
 			state = State.GLIDE
 			SoundManager.play("dodge_whoosh", 0.05, -6.0)
@@ -762,6 +780,11 @@ func _state_locomotion(delta: float) -> void:
 	else:
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = jump_velocity
+			ModelLoader.play_anim(char_anim, ["Jump_Start"], 0.08, 1.3, true)
+		elif Vector2(velocity.x, velocity.z).length() > 0.85:
+			ModelLoader.play_anim(char_anim, ["Running_A", "Walking_A"], 0.12, 1.1)
+		else:
+			ModelLoader.play_anim(char_anim, ["Idle"], 0.16)
 
 	if weapon_pivot != null:
 		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3(0.0, 0.0, 0.0), minf(1.0, delta * 12.0))
@@ -817,10 +840,22 @@ func _start_attack(is_heavy: bool, dir: Vector3) -> void:
 		current_attack_duration = base_dur * 1.45
 		combo_step = 0
 		SoundManager.play("swing_heavy")
+		if equipped_weapon != null and equipped_weapon.id == "warden_greataxe":
+			ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Chop"], 0.08, 1.25, true)
+		else:
+			ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Chop", "1H_Melee_Attack_Chop"], 0.08, 1.3, true)
 	else:
 		current_attack_duration = base_dur
 		combo_step = (combo_step % max_combo) + 1
 		SoundManager.play("swing_light")
+		if equipped_weapon != null and equipped_weapon.id == "warden_greataxe":
+			ModelLoader.play_anim(char_anim, ["2H_Melee_Attack_Slice", "2H_Melee_Attack_Chop"], 0.08, 1.45, true)
+		elif equipped_weapon != null and equipped_weapon.id == "shadow_daggers":
+			ModelLoader.play_anim(char_anim, ["Dualwield_Melee_Attack_Slice", "Dualwield_Melee_Attack_Stab", "1H_Melee_Attack_Stab"], 0.06, 1.75, true)
+		else:
+			var anim_name: String = "1H_Melee_Attack_Slice_Diagonal" if (combo_step % 2 == 1) else "1H_Melee_Attack_Slice_Horizontal"
+			ModelLoader.play_anim(char_anim, [anim_name, "1H_Melee_Attack_Chop"], 0.06, 1.55, true)
+
 	combo_reset_timer = 1.15
 	state_timer = current_attack_duration
 
@@ -875,7 +910,6 @@ func _check_melee_hits() -> void:
 		if body == self or hit_targets.has(body):
 			continue
 
-		# Whack-to-harvest resource nodes
 		if body.is_in_group("gatherables") and body.has_method("harvest"):
 			hit_targets.append(body)
 			body.call("harvest", self)
@@ -907,7 +941,6 @@ func _check_melee_hits() -> void:
 		SoundManager.play("hit_impact")
 		add_camera_shake(0.28 if current_attack_is_heavy else 0.15)
 
-		# Mastery XP progression
 		var old_lvl: int = mastery_lvl
 		SaveManager.add_weapon_mastery_xp(equipped_weapon.id, 18 if current_attack_is_heavy else 10)
 		var new_lvl: int = SaveManager.get_weapon_mastery_level(equipped_weapon.id)
@@ -929,6 +962,7 @@ func _start_dodge(dir: Vector3) -> void:
 	stamina = maxf(0.0, stamina - 18.0)
 	stamina_regen_delay = 0.4
 	SoundManager.play("dodge_whoosh")
+	ModelLoader.play_anim(char_anim, ["Dodge_Forward", "Jump_Start"], 0.05, 1.5, true)
 	var dodge_dir: Vector3 = dir
 	if dodge_dir.length_squared() < 0.001:
 		dodge_dir = -visual_root.global_transform.basis.z
@@ -942,7 +976,7 @@ func _state_dodge(delta: float) -> void:
 		velocity.y -= gravity * delta
 	velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 3.5))
 	velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 3.5))
-	if visual_root != null:
+	if not using_kaykit_model and visual_root != null:
 		visual_root.rotation.x = sin((state_timer / 0.34) * PI) * -0.45
 	if state_timer <= 0.0:
 		if visual_root != null:
@@ -959,6 +993,7 @@ func _start_parry() -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
 	SoundManager.play("swing_light", 0.12, -8.0)
+	ModelLoader.play_anim(char_anim, ["Blocking", "Block"], 0.06, 1.4, true)
 
 
 func _state_parry(delta: float) -> void:
@@ -984,6 +1019,8 @@ func _start_cast_rune(dir: Vector3) -> void:
 	elif dir.length_squared() > 0.001:
 		visual_root.rotation.y = atan2(-dir.x, -dir.z)
 
+	ModelLoader.play_anim(char_anim, ["Spellcast_Shoot", "Spellcast_Raise"], 0.06, 1.5, true)
+
 	if rune_flash_mesh != null:
 		var rmat: StandardMaterial3D = rune_flash_mesh.material_override as StandardMaterial3D
 		if rmat != null:
@@ -1008,8 +1045,9 @@ func _start_cast_rune(dir: Vector3) -> void:
 	else:
 		SoundManager.play("rune_fire")
 
-	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), equipped_rune.rune_color, 16, 6.2)
-	add_camera_shake(0.22)
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), equipped_rune.rune_color, 18, 6.4)
+	VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.35, 0.0), equipped_rune.rune_color, range_dist * 0.9, 0.42)
+	add_camera_shake(0.24)
 
 	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
 	for node in enemies:
@@ -1054,6 +1092,7 @@ func _state_glide(delta: float) -> void:
 	if forward_dir.length_squared() < 0.001:
 		forward_dir = -visual_root.global_transform.basis.z
 	_face_direction(forward_dir, delta, 8.0)
+	ModelLoader.play_anim(char_anim, ["Jump_Idle"], 0.14)
 
 	velocity.x = lerpf(velocity.x, forward_dir.x * glide_speed, minf(1.0, delta * 4.0))
 	velocity.z = lerpf(velocity.z, forward_dir.z * glide_speed, minf(1.0, delta * 4.0))
@@ -1090,9 +1129,10 @@ func receive_attack(
 		else:
 			parry_window_timer = 0.0
 			hitstop_timer = 0.06
-			add_camera_shake(0.42)
+			add_camera_shake(0.45)
 			SoundManager.play("parry_clang", 0.04, -2.0)
-			VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, -0.5), Color(1.0, 0.88, 0.28), 20, 7.5)
+			VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, -0.5), Color(1.0, 0.88, 0.28), 22, 7.8)
+			VfxManager.spawn_shockwave(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.86, 0.22), 3.6, 0.34)
 			GameEvents.toast_message.emit("PERFECT PARRY!", Color(1.0, 0.85, 0.28))
 			if attacker != null and attacker.has_method("on_parried"):
 				attacker.call("on_parried", 65.0)
@@ -1102,6 +1142,7 @@ func receive_attack(
 		frost_ward_charges -= 1
 		SoundManager.play("rune_frost")
 		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.35, 0.84, 1.0), 16, 5.5)
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.8, 0.0), Color(0.35, 0.84, 1.0), 3.2, 0.35)
 		GameEvents.toast_message.emit("Frost Ward absorbed hit!", Color(0.35, 0.82, 1.0))
 		if attacker != null and attacker.has_method("apply_status"):
 			attacker.call("apply_status", "chilled")
@@ -1113,8 +1154,9 @@ func receive_attack(
 	hitstop_timer = 0.03
 	add_camera_shake(0.4)
 	SoundManager.play("player_hurt")
+	ModelLoader.play_anim(char_anim, ["Hit_A", "Hit_B"], 0.05, 1.4, true)
 	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.95, 0.22, 0.2), 10, 4.5)
-	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.9, 0.0), "-%.0f" % damage, Color(1.0, 0.3, 0.26), 46)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.0, 0.0), "-%.0f" % damage, Color(1.0, 0.3, 0.26), 46)
 
 	if attacker != null:
 		var push: Vector3 = global_position - attacker.global_position
@@ -1131,8 +1173,9 @@ func receive_attack(
 
 func _trigger_death(reason: String) -> void:
 	state = State.DEAD
-	state_timer = 1.9
+	state_timer = 2.0
 	locked_target = null
+	ModelLoader.play_anim(char_anim, ["Death_A", "Death_B"], 0.1, 1.0, true)
 	GameEvents.enemy_target_cleared.emit()
 	GameEvents.toast_message.emit("%s — returning to Hearth..." % reason, Color(0.95, 0.35, 0.3))
 
@@ -1146,6 +1189,7 @@ func _respawn_at_hearth() -> void:
 	flasks = maxi(flasks, 1)
 	oils = maxi(oils, 1)
 	state = State.LOCOMOTION
+	ModelLoader.play_anim(char_anim, ["Idle"], 0.12)
 	SoundManager.play("heal_chime")
 	_emit_loadout()
 	_emit_stats()
@@ -1172,7 +1216,8 @@ func rest_at_hearth(comfort_level: int) -> void:
 	SaveManager.save_character()
 	SaveManager.save_world()
 	SoundManager.play("heal_chime")
-	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.76, 0.28), 14, 4.0)
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.76, 0.28), 16, 4.4)
+	VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.3, 0.0), Color(1.0, 0.78, 0.3), 4.0, 0.5)
 	GameEvents.comfort_changed.emit(comfort_level, rested_timer)
 	_emit_loadout()
 	_emit_stats()
@@ -1213,6 +1258,7 @@ func upgrade_at_forge() -> void:
 	var new_tier: int = SaveManager.upgrade_weapon(equipped_weapon.id)
 	SoundManager.play("parry_clang", 0.04, -2.0)
 	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.78, 0.25), 22, 6.5)
+	VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.3, 0.0), Color(1.0, 0.82, 0.28), 3.6, 0.42)
 	_emit_loadout()
 	GameEvents.discovery_unlocked.emit(
 		"Forged: %s +%d!" % [equipped_weapon.display_name, new_tier],
@@ -1232,6 +1278,7 @@ func _try_use_potion() -> void:
 	flasks -= 1
 	hp = minf(max_hp, hp + 52.0)
 	SoundManager.play("heal_chime")
+	ModelLoader.play_anim(char_anim, ["Use_Item"], 0.08, 1.6, true)
 	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(0.35, 0.96, 0.52), 14, 4.2)
 	_emit_loadout()
 	_emit_stats()
@@ -1291,6 +1338,7 @@ func discover_weapon(res: WeaponData) -> void:
 	if is_new:
 		SoundManager.play("discovery_chime")
 		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), res.blade_color.lightened(0.25), 22, 6.0)
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.3, 0.0), res.blade_color.lightened(0.25), 4.0, 0.45)
 		GameEvents.discovery_unlocked.emit("Discovered: %s" % res.display_name, res.description)
 	else:
 		SoundManager.play("ui_click")
@@ -1308,6 +1356,7 @@ func discover_rune(res: RuneData) -> void:
 	if is_new:
 		SoundManager.play("discovery_chime")
 		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), res.rune_color, 22, 6.0)
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.3, 0.0), res.rune_color, 4.0, 0.45)
 		GameEvents.discovery_unlocked.emit("Rune Learned: %s" % res.display_name, res.description)
 	else:
 		SoundManager.play("ui_click")
@@ -1343,7 +1392,7 @@ func swap_rune() -> void:
 	GameEvents.toast_message.emit("Attuned %s" % equipped_rune.display_name, equipped_rune.rune_color)
 
 
-# --- Enshrouded Modular Building (6 pieces + costs + rotate + dismantle) ---
+# --- Enshrouded Modular Building ---
 
 func set_hearth_ref(hearth: Node3D) -> void:
 	hearth_ref = hearth

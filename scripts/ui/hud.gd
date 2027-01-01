@@ -28,7 +28,11 @@ var toast_timer: float = 0.0
 var touch_controls: TouchControls = null
 var touch_toggle_btn: TouchActionButton = null
 var codex_btn: TouchActionButton = null
+var settings_btn: TouchActionButton = null
+var compass_bar: CompassBar = null
 var codex_panel: CodexPanel = null
+var settings_panel: SettingsPanel = null
+var title_overlay: TitleOverlay = null
 var user_hid_touch_ui: bool = false
 
 
@@ -53,6 +57,10 @@ func _build_hud() -> void:
 
 	touch_controls = TouchControls.new()
 	ui_root.add_child(touch_controls)
+
+	# Top-center compass ribbon
+	compass_bar = CompassBar.new()
+	ui_root.add_child(compass_bar)
 
 	# Top-left player vitals
 	var stats_box: VBoxContainer = VBoxContainer.new()
@@ -108,13 +116,13 @@ func _build_hud() -> void:
 	shroud_panel.add_child(sv)
 	ui_root.add_child(shroud_panel)
 
-	# Top-center boss/enemy health & posture panel
+	# Top-center boss/enemy health & posture panel (below compass bar)
 	boss_panel = PanelContainer.new()
 	boss_panel.anchor_left = 0.5
 	boss_panel.anchor_right = 0.5
 	boss_panel.offset_left = -220
 	boss_panel.offset_right = 220
-	boss_panel.offset_top = 18
+	boss_panel.offset_top = 48
 	boss_panel.visible = false
 	var bv: VBoxContainer = VBoxContainer.new()
 	boss_name_label = Label.new()
@@ -134,16 +142,32 @@ func _build_hud() -> void:
 	boss_panel.add_child(bv)
 	ui_root.add_child(boss_panel)
 
-	# Top-right Codex & Touch UI toggle buttons
+	# Top-right Settings, Codex & Touch UI toggle buttons
+	settings_btn = TouchActionButton.new()
+	settings_btn.label_text = ""
+	settings_btn.action_name = ""
+	settings_btn.accent_color = Color(0.78, 0.82, 0.92)
+	settings_btn.is_circle = false
+	settings_btn.icon_type = "gear"
+	settings_btn.anchor_left = 1.0
+	settings_btn.anchor_right = 1.0
+	settings_btn.offset_left = -244
+	settings_btn.offset_right = -210
+	settings_btn.offset_top = 18
+	settings_btn.offset_bottom = 52
+	settings_btn.tapped.connect(_toggle_settings)
+	ui_root.add_child(settings_btn)
+
 	codex_btn = TouchActionButton.new()
 	codex_btn.label_text = "Codex"
 	codex_btn.action_name = ""
 	codex_btn.accent_color = Color(0.48, 0.82, 1.0)
 	codex_btn.is_circle = false
+	codex_btn.icon_type = "book"
 	codex_btn.anchor_left = 1.0
 	codex_btn.anchor_right = 1.0
-	codex_btn.offset_left = -194
-	codex_btn.offset_right = -116
+	codex_btn.offset_left = -202
+	codex_btn.offset_right = -114
 	codex_btn.offset_top = 18
 	codex_btn.offset_bottom = 52
 	codex_btn.tapped.connect(_toggle_codex)
@@ -156,8 +180,8 @@ func _build_hud() -> void:
 	touch_toggle_btn.is_circle = false
 	touch_toggle_btn.anchor_left = 1.0
 	touch_toggle_btn.anchor_right = 1.0
-	touch_toggle_btn.offset_left = -108
-	touch_toggle_btn.offset_right = -18
+	touch_toggle_btn.offset_left = -106
+	touch_toggle_btn.offset_right = -16
 	touch_toggle_btn.offset_top = 18
 	touch_toggle_btn.offset_bottom = 52
 	touch_toggle_btn.tapped.connect(_toggle_touch_ui)
@@ -169,7 +193,7 @@ func _build_hud() -> void:
 	toast_label.anchor_right = 0.5
 	toast_label.offset_left = -320
 	toast_label.offset_right = 320
-	toast_label.offset_top = 112
+	toast_label.offset_top = 138
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.add_theme_font_size_override("font_size", 18)
 	toast_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
@@ -183,7 +207,7 @@ func _build_hud() -> void:
 	build_label.anchor_right = 0.5
 	build_label.offset_left = -220
 	build_label.offset_right = 220
-	build_label.offset_top = 148
+	build_label.offset_top = 176
 	build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	build_label.add_theme_font_size_override("font_size", 14)
 	build_label.add_theme_color_override("font_color", Color(0.46, 0.96, 0.62))
@@ -209,9 +233,20 @@ func _build_hud() -> void:
 	interact_label.visible = false
 	ui_root.add_child(interact_label)
 
-	# Codex modal overlay (last so it renders above everything)
+	# Modal overlays (Codex, Title, Settings last so Settings stays accessible over Title)
 	codex_panel = CodexPanel.new()
 	ui_root.add_child(codex_panel)
+
+	title_overlay = TitleOverlay.new()
+	title_overlay.settings_pressed.connect(_toggle_settings)
+	title_overlay.reset_save_pressed.connect(_on_reset_save_pressed)
+	ui_root.add_child(title_overlay)
+
+	settings_panel = SettingsPanel.new()
+	settings_panel.sensitivity_changed.connect(_on_sensitivity_changed)
+	settings_panel.volume_changed.connect(_on_volume_changed)
+	settings_panel.dynamic_stick_toggled.connect(_on_dynamic_stick_toggled)
+	ui_root.add_child(settings_panel)
 
 
 func _make_bar(fill_color: Color, height_px: float) -> ProgressBar:
@@ -269,8 +304,39 @@ func _toggle_codex() -> void:
 		return
 	codex_panel.visible = not codex_panel.visible
 	if codex_panel.visible:
+		if settings_panel != null:
+			settings_panel.visible = false
 		codex_panel.refresh()
 		SoundManager.play("ui_click")
+
+
+func _toggle_settings() -> void:
+	if settings_panel == null:
+		return
+	settings_panel.visible = not settings_panel.visible
+	if settings_panel.visible and codex_panel != null:
+		codex_panel.visible = false
+	SoundManager.play("ui_click")
+
+
+func _on_reset_save_pressed() -> void:
+	SaveManager.reset_saves()
+	_show_toast("Save data reset — press PLAY to begin fresh!", Color(1.0, 0.78, 0.36), 2.8)
+
+
+func _on_sensitivity_changed(multiplier: float) -> void:
+	var players: Array[Node] = get_tree().get_nodes_in_group("player")
+	if not players.is_empty() and players[0] is PlayerController:
+		(players[0] as PlayerController).camera_sensitivity_multiplier = multiplier
+
+
+func _on_volume_changed(linear: float) -> void:
+	SoundManager.set_master_volume_linear(linear)
+
+
+func _on_dynamic_stick_toggled(enabled: bool) -> void:
+	if touch_controls != null and touch_controls.joystick != null:
+		touch_controls.joystick.dynamic_mode = enabled
 
 
 func _process(delta: float) -> void:

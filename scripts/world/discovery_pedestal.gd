@@ -7,19 +7,20 @@ extends Node3D
 @export var interact_radius: float = 2.8
 
 var crystal_mesh: MeshInstance3D = null
+var beacon_mesh: MeshInstance3D = null
+var beacon_mat: StandardMaterial3D = null
 var spin_time: float = 0.0
 var is_discovered: bool = false
 
 
 func _ready() -> void:
+	add_to_group("discovery_pedestals")
 	_build_visuals()
 	_build_interact_area()
 
 
 func _build_visuals() -> void:
-	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.46, 0.44, 0.4)
-	stone_mat.roughness = 0.85
+	var stone_mat: StandardMaterial3D = TextureFactory.get_material("stone_ruin")
 
 	var plinth: MeshInstance3D = MeshInstance3D.new()
 	var pbox: BoxMesh = BoxMesh.new()
@@ -57,10 +58,29 @@ func _build_visuals() -> void:
 
 	var light: OmniLight3D = OmniLight3D.new()
 	light.light_color = col
-	light.light_energy = 1.25
-	light.omni_range = 6.5
+	light.light_energy = 1.4
+	light.omni_range = 7.0
 	light.position = Vector3(0.0, 1.85, 0.0)
 	add_child(light)
+
+	# Tall vertical light pillar beacon visible from afar so players can spot discoveries
+	beacon_mesh = MeshInstance3D.new()
+	var bcyl: CylinderMesh = CylinderMesh.new()
+	bcyl.top_radius = 0.08
+	bcyl.bottom_radius = 0.38
+	bcyl.height = 14.0
+	bcyl.radial_segments = 12
+	beacon_mesh.mesh = bcyl
+	beacon_mat = StandardMaterial3D.new()
+	beacon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beacon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beacon_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beacon_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beacon_mat.albedo_color = Color(col.r, col.g, col.b, 0.24)
+	beacon_mesh.material_override = beacon_mat
+	beacon_mesh.position = Vector3(0.0, 7.2, 0.0)
+	beacon_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(beacon_mesh)
 
 
 func _build_interact_area() -> void:
@@ -82,6 +102,10 @@ func _process(delta: float) -> void:
 	if crystal_mesh != null:
 		crystal_mesh.rotation.y = spin_time * 1.6
 		crystal_mesh.position.y = 1.75 + sin(spin_time * 2.8) * 0.14
+	if beacon_mesh != null and beacon_mesh.visible and beacon_mat != null:
+		var c: Color = beacon_mat.albedo_color
+		c.a = 0.18 + 0.09 * (sin(spin_time * 2.6) * 0.5 + 0.5)
+		beacon_mat.albedo_color = c
 
 
 func _on_body_entered(body: Node3D) -> void:
@@ -109,3 +133,5 @@ func interact(player: Node3D) -> void:
 	elif rune_resource != null and player.has_method("discover_rune"):
 		player.call("discover_rune", rune_resource)
 		is_discovered = true
+	if is_discovered and beacon_mesh != null:
+		beacon_mesh.visible = false

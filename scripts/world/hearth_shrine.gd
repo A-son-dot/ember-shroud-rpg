@@ -13,6 +13,7 @@ var pulse_time: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("hearth")
 	_build_visuals()
 	_build_embers()
 	_build_interact_area()

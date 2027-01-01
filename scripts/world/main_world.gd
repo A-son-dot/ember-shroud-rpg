@@ -57,19 +57,20 @@ func _setup_environment() -> void:
 
 
 func _build_terrain() -> void:
-	var grass_mat: StandardMaterial3D = _make_mat(Color(0.28, 0.42, 0.24), 0.92)
-	var rock_mat: StandardMaterial3D = _make_mat(Color(0.36, 0.35, 0.33), 0.95)
-	var ruin_mat: StandardMaterial3D = _make_mat(Color(0.48, 0.45, 0.4), 0.88)
-	var basin_mat: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.94)
-	var wood_mat: StandardMaterial3D = _make_mat(Color(0.44, 0.31, 0.2), 0.9)
+	var grass_mat: StandardMaterial3D = TextureFactory.get_material("grass")
+	var rock_mat: StandardMaterial3D = TextureFactory.get_material("shroud_basalt")
+	var ruin_mat: StandardMaterial3D = TextureFactory.get_material("stone_ruin")
+	var cobble_mat: StandardMaterial3D = TextureFactory.get_material("cobble")
+	var basin_mat: StandardMaterial3D = TextureFactory.get_material("shroud_basalt")
+	var wood_mat: StandardMaterial3D = TextureFactory.get_material("wood")
 
 	# 1. Sanctuary Ridge (top y = 6.0)
 	_add_block(Vector3(0.0, 3.0, 22.0), Vector3(34.0, 6.0, 22.0), grass_mat)
-	_add_block(Vector3(0.0, 6.03, 22.0), Vector3(12.0, 0.08, 12.0), ruin_mat)
+	_add_block(Vector3(0.0, 6.03, 22.0), Vector3(12.0, 0.08, 12.0), cobble_mat)
 
 	# Stone stepping path leading from Hearth toward cliff archway
 	for i in range(4):
-		_add_block(Vector3(0.0, 6.04, 15.2 - float(i) * 1.3), Vector3(2.4, 0.09, 0.85), ruin_mat)
+		_add_block(Vector3(0.0, 6.04, 15.2 - float(i) * 1.3), Vector3(2.4, 0.09, 0.85), cobble_mat)
 
 	# 2. Ruin Overlook (top y = 3.0)
 	_add_block(Vector3(0.0, 1.5, 1.0), Vector3(28.0, 3.0, 14.0), ruin_mat)
@@ -79,7 +80,7 @@ func _build_terrain() -> void:
 
 	# Ramps between tiers
 	_add_ramp(Vector3(-11.0, 6.0, 11.2), Vector3(-11.0, 3.0, 4.2), 3.6, wood_mat)
-	_add_ramp(Vector3(9.5, 3.0, -5.8), Vector3(9.5, 0.0, -12.8), 3.6, rock_mat)
+	_add_ramp(Vector3(9.5, 3.0, -5.8), Vector3(9.5, 0.0, -12.8), 3.6, ruin_mat)
 
 	# Outer valley boundary cliffs
 	_add_block(Vector3(0.0, 5.0, -56.0), Vector3(84.0, 12.0, 6.0), rock_mat)
@@ -89,8 +90,8 @@ func _build_terrain() -> void:
 
 
 func _build_scenery() -> void:
-	var pillar_mat: StandardMaterial3D = _make_mat(Color(0.42, 0.39, 0.36), 0.9)
-	var trunk_mat: StandardMaterial3D = _make_mat(Color(0.32, 0.22, 0.14), 0.95)
+	var pillar_mat: StandardMaterial3D = TextureFactory.get_material("stone_ruin")
+	var trunk_mat: StandardMaterial3D = TextureFactory.get_material("wood")
 	var leaf_mat: StandardMaterial3D = _make_mat(Color(0.18, 0.36, 0.22), 0.88)
 	var crystal_mat: StandardMaterial3D = StandardMaterial3D.new()
 	crystal_mat.albedo_color = Color(0.68, 0.3, 0.96)
@@ -110,6 +111,16 @@ func _build_scenery() -> void:
 	for tpos in tree_positions:
 		_add_pine_tree(tpos, trunk_mat, leaf_mat)
 
+	# Hearth courtyard stone floor slabs, warm flanking torches, and reliquary chest
+	for fx in [-4.0, -2.0, 0.0, 2.0, 4.0]:
+		for fz in [18.0, 20.0, 22.0, 24.0, 26.0]:
+			ModelLoader.try_attach_prop(self, "res://assets/models/props/floor_tile.glb", Vector3(0.5, 0.2, 0.5), Vector3(fx, 6.05, fz))
+	for side in [-1.0, 1.0]:
+		_add_torch_prop(Vector3(side * 4.8, 6.08, 17.6), Color(1.0, 0.72, 0.34), 1.6)
+		_add_torch_prop(Vector3(side * 4.8, 6.08, 25.8), Color(1.0, 0.72, 0.34), 1.5)
+	ModelLoader.try_attach_prop(self, "res://assets/models/props/chest_gold.glb", Vector3(0.85, 0.85, 0.85), Vector3(4.2, 6.08, 22.2), Vector3(0.0, -90.0, 0.0))
+
+	# Basin & overlook decorated KayKit ruin pillars + rubble + faction banners
 	var pillar_positions: Array[Vector3] = [
 		Vector3(-12.0, 0.0, -16.0),
 		Vector3(12.0, 0.0, -16.0),
@@ -119,8 +130,25 @@ func _build_scenery() -> void:
 		Vector3(4.5, 3.0, -3.5)
 	]
 	for ppos in pillar_positions:
-		var h: float = randf_range(4.2, 6.8)
-		_add_block(ppos + Vector3(0.0, h * 0.5, 0.0), Vector3(1.6, h, 1.6), pillar_mat)
+		var prop: Node3D = ModelLoader.try_attach_prop(self, "res://assets/models/props/pillar_decorated.glb", Vector3(0.95, 1.25, 0.95), ppos)
+		if prop == null:
+			var h: float = randf_range(4.2, 6.8)
+			_add_block(ppos + Vector3(0.0, h * 0.5, 0.0), Vector3(1.6, h, 1.6), pillar_mat)
+		else:
+			_add_invisible_collider(ppos + Vector3(0.0, 2.5, 0.0), Vector3(1.4, 5.0, 1.4))
+
+	var rubble_positions: Array[Vector3] = [
+		Vector3(-8.5, 0.0, -19.5),
+		Vector3(9.2, 0.0, -21.0),
+		Vector3(-6.2, 0.0, -30.5),
+		Vector3(7.4, 0.0, -29.0),
+		Vector3(-5.8, 3.0, -1.5)
+	]
+	for rpos in rubble_positions:
+		ModelLoader.try_attach_prop(self, "res://assets/models/props/rubble.glb", Vector3(1.0, 1.0, 1.0), rpos, Vector3(0.0, randf_range(0.0, 360.0), 0.0))
+
+	ModelLoader.try_attach_prop(self, "res://assets/models/props/banner_red.glb", Vector3(1.2, 1.2, 1.2), Vector3(-11.2, 1.4, -15.2), Vector3(0.0, 20.0, 0.0))
+	ModelLoader.try_attach_prop(self, "res://assets/models/props/banner_red.glb", Vector3(1.2, 1.2, 1.2), Vector3(11.2, 1.4, -15.2), Vector3(0.0, -20.0, 0.0))
 
 	var shard_positions: Array[Vector3] = [
 		Vector3(-18.0, 0.0, -24.0),
@@ -164,23 +192,20 @@ func _build_grass_tufts() -> void:
 
 
 func _build_cliff_archway() -> void:
-	var stone_mat: StandardMaterial3D = _make_mat(Color(0.46, 0.43, 0.38), 0.88)
-	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	flame_mat.albedo_color = Color(1.0, 0.62, 0.18)
+	var arch_prop: Node3D = ModelLoader.try_attach_prop(self, "res://assets/models/props/wall_arched.glb", Vector3(1.5, 1.35, 1.1), Vector3(0.0, 6.0, 11.4))
+	if arch_prop == null:
+		var stone_mat: StandardMaterial3D = TextureFactory.get_material("stone_ruin")
+		for side in [-1.0, 1.0]:
+			_add_block(Vector3(side * 2.8, 8.2, 11.4), Vector3(1.1, 4.4, 1.1), stone_mat)
+		_add_block(Vector3(0.0, 10.6, 11.4), Vector3(7.0, 0.9, 1.3), stone_mat)
+	else:
+		# Keep flanking collision pillars so the archway feels solid
+		for side in [-1.0, 1.0]:
+			_add_invisible_collider(Vector3(side * 2.8, 8.2, 11.4), Vector3(1.1, 4.4, 1.1))
 
-	# Dual columns + lintel framing the glide launch point at z = 11.4
 	for side in [-1.0, 1.0]:
-		_add_block(Vector3(side * 2.8, 8.2, 11.4), Vector3(1.1, 4.4, 1.1), stone_mat)
-		var fire: MeshInstance3D = MeshInstance3D.new()
-		var sph: SphereMesh = SphereMesh.new()
-		sph.radius = 0.28
-		sph.height = 0.52
-		fire.mesh = sph
-		fire.material_override = flame_mat
-		fire.position = Vector3(side * 2.8, 10.65, 11.4)
-		add_child(fire)
-	_add_block(Vector3(0.0, 10.6, 11.4), Vector3(7.0, 0.9, 1.3), stone_mat)
+		_add_torch_prop(Vector3(side * 3.1, 6.05, 12.15), Color(1.0, 0.68, 0.24), 1.9)
+		ModelLoader.try_attach_prop(self, "res://assets/models/props/banner_blue.glb", Vector3(1.1, 1.1, 1.1), Vector3(side * 3.6, 7.6, 12.05))
 
 
 func _build_shadow_obelisk() -> void:
@@ -248,6 +273,39 @@ func _add_block(center: Vector3, size: Vector3, mat: StandardMaterial3D) -> void
 
 	add_child(body)
 	body.global_position = center
+
+
+func _add_invisible_collider(center: Vector3, size: Vector3) -> void:
+	var body: StaticBody3D = StaticBody3D.new()
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var shape: BoxShape3D = BoxShape3D.new()
+	shape.size = size
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
+	body.global_position = center
+
+
+func _add_torch_prop(base_pos: Vector3, light_color: Color, energy: float = 1.6) -> void:
+	var prop: Node3D = ModelLoader.try_attach_prop(self, "res://assets/models/props/torch_lit.glb", Vector3(1.0, 1.0, 1.0), base_pos)
+	if prop == null:
+		var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
+		flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		flame_mat.albedo_color = light_color
+		var fire: MeshInstance3D = MeshInstance3D.new()
+		var sph: SphereMesh = SphereMesh.new()
+		sph.radius = 0.24
+		sph.height = 0.44
+		fire.mesh = sph
+		fire.material_override = flame_mat
+		fire.position = base_pos + Vector3(0.0, 1.2, 0.0)
+		add_child(fire)
+	var light: OmniLight3D = OmniLight3D.new()
+	light.light_color = light_color
+	light.light_energy = energy
+	light.omni_range = 9.0
+	light.position = base_pos + Vector3(0.0, 1.45, 0.0)
+	add_child(light)
 
 
 func _add_ramp(top_pt: Vector3, bot_pt: Vector3, width: float, mat: StandardMaterial3D) -> void:

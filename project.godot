@@ -23,6 +23,7 @@ SaveManager="*res://scripts/core/save_manager.gd"
 NetworkManager="*res://scripts/core/network_manager.gd"
 SoundManager="*res://scripts/core/sound_manager.gd"
 VfxManager="*res://scripts/core/vfx_manager.gd"
+TextureFactory="*res://scripts/core/texture_factory.gd"
 
 [display]
 

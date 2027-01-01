@@ -1,6 +1,6 @@
 class_name CinderWraith
 extends CharacterBody3D
-## Hovering ranged caster firing parry-reflectable ShadowOrb projectiles.
+## Hovering ranged caster powered by CC0 KayKit Skeleton_Mage.glb firing parry-reflectable ShadowOrb projectiles.
 
 enum AIState { IDLE, CASTING, COOLDOWN, STAGGERED, DEAD }
 
@@ -24,7 +24,10 @@ var chill_timer: float = 0.0
 
 var visual_root: Node3D = null
 var fallback_rig: Node3D = null
-var cloak_mat: StandardMaterial3D = null
+var char_model: Node3D = null
+var char_anim: AnimationPlayer = null
+var overhead_hud: EnemyBillboardHUD = null
+var _last_ov: String = ""
 
 
 func _ready() -> void:
@@ -32,6 +35,10 @@ func _ready() -> void:
 	hp = max_hp
 	base_y = global_position.y
 	_build_visuals()
+	overhead_hud = EnemyBillboardHUD.new()
+	overhead_hud.position = Vector3(0.0, 2.95, 0.0)
+	add_child(overhead_hud)
+	overhead_hud.update_bars(hp, max_hp, posture, max_posture)
 
 
 func _build_visuals() -> void:
@@ -40,35 +47,23 @@ func _build_visuals() -> void:
 	fallback_rig = Node3D.new()
 	visual_root.add_child(fallback_rig)
 
-	cloak_mat = StandardMaterial3D.new()
-	cloak_mat.albedo_color = Color(0.32, 0.14, 0.42)
-	cloak_mat.emission_enabled = true
-	cloak_mat.emission = Color(0.55, 0.18, 0.85)
-	cloak_mat.emission_energy_multiplier = 0.6
-
 	var robe: MeshInstance3D = MeshInstance3D.new()
 	var rcyl: CylinderMesh = CylinderMesh.new()
 	rcyl.top_radius = 0.25
 	rcyl.bottom_radius = 0.72
 	rcyl.height = 2.0
 	robe.mesh = rcyl
-	robe.material_override = cloak_mat
+	var rmat: StandardMaterial3D = StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.32, 0.14, 0.42)
+	robe.material_override = rmat
 	robe.position = Vector3(0.0, 1.4, 0.0)
 	fallback_rig.add_child(robe)
 
-	var orb: MeshInstance3D = MeshInstance3D.new()
-	var osph: SphereMesh = SphereMesh.new()
-	osph.radius = 0.34
-	osph.height = 0.68
-	orb.mesh = osph
-	var omat: StandardMaterial3D = StandardMaterial3D.new()
-	omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	omat.albedo_color = Color(0.86, 0.42, 1.0)
-	orb.material_override = omat
-	orb.position = Vector3(0.0, 2.35, -0.35)
-	fallback_rig.add_child(orb)
-
-	ModelLoader.try_attach_glb(visual_root, "res://assets/models/wraith.glb", fallback_rig)
+	var info: Dictionary = ModelLoader.attach_character_glb(visual_root, "res://assets/models/wraith.glb", fallback_rig, Vector3(1.15, 1.15, 1.15))
+	if not info.is_empty():
+		char_model = info.get("model") as Node3D
+		char_anim = info.get("anim") as AnimationPlayer
+		ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.12)
 
 
 func is_alive() -> bool:
@@ -83,23 +78,29 @@ func _physics_process(delta: float) -> void:
 		flash_timer -= delta
 	if state_timer > 0.0:
 		state_timer -= delta
-	global_position.y = base_y + sin(hover_time * 2.8) * 0.28
+	global_position.y = base_y + sin(hover_time * 2.8) * 0.26
 
 	_update_statuses(delta)
 	_find_player()
 
 	match state:
 		AIState.IDLE:
+			ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.15)
 			if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range:
 				state = AIState.CASTING
 				state_timer = 1.15
+				if overhead_hud != null:
+					overhead_hud.set_cue("parry")
+				ModelLoader.play_anim(char_anim, ["Spellcast_Long", "Spellcasting"], 0.1, 1.2, true)
 		AIState.CASTING:
 			if target_player == null:
 				state = AIState.IDLE
 			else:
-				var to_p: Vector3 = target_player.global_position - global_position
-				_face(to_p, delta, 6.0)
+				_face(target_player.global_position - global_position, delta, 6.0)
 				if state_timer <= 0.0:
+					if overhead_hud != null:
+						overhead_hud.set_cue("")
+					ModelLoader.play_anim(char_anim, ["Spellcast_Shoot"], 0.05, 1.4, true)
 					_fire_orb()
 					state = AIState.COOLDOWN
 					state_timer = 2.6 if chill_timer <= 0.0 else 3.6
@@ -110,19 +111,29 @@ func _physics_process(delta: float) -> void:
 				if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range * 1.25:
 					state = AIState.CASTING
 					state_timer = 1.1
+					if overhead_hud != null:
+						overhead_hud.set_cue("parry")
+					ModelLoader.play_anim(char_anim, ["Spellcast_Long", "Spellcasting"], 0.1, 1.2, true)
 				else:
 					state = AIState.IDLE
 		AIState.STAGGERED:
+			if overhead_hud != null:
+				overhead_hud.set_cue("stagger")
 			if state_timer <= 0.0:
+				if overhead_hud != null:
+					overhead_hud.set_cue("")
 				posture = 0.0
 				state = AIState.COOLDOWN
 				state_timer = 1.2
+
+	if overhead_hud != null:
+		overhead_hud.update_bars(hp, max_hp, posture, max_posture)
 
 
 func _fire_orb() -> void:
 	if target_player == null:
 		return
-	var origin: Vector3 = global_position + Vector3(0.0, 1.8, 0.0)
+	var origin: Vector3 = global_position + Vector3(0.0, 1.65, 0.0)
 	var target_pt: Vector3 = target_player.global_position + Vector3(0.0, 1.1, 0.0)
 	var dir: Vector3 = target_pt - origin
 	if dir.length_squared() < 0.001:
@@ -159,19 +170,25 @@ func _update_statuses(delta: float) -> void:
 			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.5, 0.0), "7", Color(1.0, 0.5, 0.16), 32)
 	if chill_timer > 0.0:
 		chill_timer -= delta
-	if cloak_mat != null:
-		if flash_timer > 0.0:
-			cloak_mat.albedo_color = Color(1.0, 0.96, 0.94)
-			cloak_mat.emission = Color(1.0, 0.96, 0.9)
-		elif chill_timer > 0.0:
-			cloak_mat.albedo_color = Color(0.28, 0.58, 0.9)
-			cloak_mat.emission = Color(0.25, 0.65, 1.0)
-		elif burn_timer > 0.0:
-			cloak_mat.albedo_color = Color(0.68, 0.26, 0.14)
-			cloak_mat.emission = Color(1.0, 0.42, 0.12)
-		else:
-			cloak_mat.albedo_color = Color(0.32, 0.14, 0.42)
-			cloak_mat.emission = Color(0.55, 0.18, 0.85)
+
+	var ov: String = "none"
+	if flash_timer > 0.0:
+		ov = "flash"
+	elif chill_timer > 0.0:
+		ov = "chill"
+	elif burn_timer > 0.0:
+		ov = "burn"
+	if ov != _last_ov:
+		_last_ov = ov
+		if char_model != null:
+			if ov == "flash":
+				ModelLoader.set_model_emission(char_model, true, Color(1.0, 0.96, 0.92), 1.8)
+			elif ov == "chill":
+				ModelLoader.set_model_emission(char_model, true, Color(0.28, 0.72, 1.0), 0.75)
+			elif ov == "burn":
+				ModelLoader.set_model_emission(char_model, true, Color(1.0, 0.36, 0.12), 0.75)
+			else:
+				ModelLoader.set_model_emission(char_model, false)
 
 
 func apply_status(status_name: String) -> void:
@@ -195,6 +212,7 @@ func receive_damage(damage: float, poise_dmg: float, _elem: String, is_heavy: bo
 		col = Color(0.42, 0.92, 1.0)
 		SaveManager.record_synergy("Frost Shatter")
 		SoundManager.play("synergy_boom")
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.6, 0.0), col, 4.0, 0.38)
 		GameEvents.synergy_triggered.emit("Frost Shatter", 32.0)
 	if status_apply != "":
 		apply_status(status_apply)
@@ -223,6 +241,7 @@ func receive_rune_hit(rune: RuneData, status_apply: String, _attacker: Node3D) -
 		col = Color(0.48, 0.96, 1.0)
 		SaveManager.record_synergy(rune.synergy_name)
 		SoundManager.play("synergy_boom")
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.6, 0.0), col, 4.2, 0.38)
 		GameEvents.synergy_triggered.emit(rune.synergy_name, rune.synergy_bonus_damage)
 	elif status_apply != "":
 		apply_status(status_apply)
@@ -240,6 +259,7 @@ func _add_posture(amount: float) -> void:
 	if posture >= max_posture:
 		state = AIState.STAGGERED
 		state_timer = 2.5
+		ModelLoader.play_anim(char_anim, ["Hit_B", "Hit_A"], 0.08, 0.75, true)
 		GameEvents.toast_message.emit("WRAITH STAGGERED!", Color(1.0, 0.85, 0.25))
 
 
@@ -247,6 +267,8 @@ func _apply_hp_loss(amount: float) -> void:
 	hp = maxf(0.0, hp - amount)
 	if hp <= 0.0:
 		state = AIState.DEAD
+		if overhead_hud != null:
+			overhead_hud.visible = false
 		GameEvents.enemy_target_cleared.emit()
 		SaveManager.add_material("shroud_essence", 1)
 		SaveManager.add_material("frostmoss", 1)

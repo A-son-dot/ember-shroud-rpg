@@ -76,27 +76,27 @@ func _build_joystick() -> void:
 
 func _build_action_buttons() -> void:
 	# Primary right-thumb combat arc (anchored bottom-right)
-	_add_btn("ATK", "attack_light", Color(0.92, 0.36, 0.24), Vector2(-120, -118), Vector2(86, 86), true)
-	_add_btn("HVY", "attack_heavy", Color(0.95, 0.56, 0.16), Vector2(-216, -98), Vector2(68, 68), true)
-	_add_btn("DODGE", "dodge", Color(0.32, 0.82, 0.48), Vector2(-198, -182), Vector2(68, 68), true)
-	_add_btn("PARRY", "parry", Color(0.95, 0.82, 0.26), Vector2(-108, -214), Vector2(66, 66), true)
-	_add_btn("RUNE", "cast_rune", Color(0.36, 0.72, 1.0), Vector2(-288, -162), Vector2(66, 66), true)
-	_add_btn("JUMP", "jump", Color(0.75, 0.78, 0.88), Vector2(-294, -84), Vector2(62, 62), true)
+	_add_btn("ATK", "attack_light", Color(0.92, 0.36, 0.24), Vector2(-120, -118), Vector2(86, 86), true, "sword")
+	_add_btn("HVY", "attack_heavy", Color(0.95, 0.56, 0.16), Vector2(-216, -98), Vector2(68, 68), true, "axe")
+	_add_btn("DODGE", "dodge", Color(0.32, 0.82, 0.48), Vector2(-198, -182), Vector2(68, 68), true, "dash")
+	_add_btn("PARRY", "parry", Color(0.95, 0.82, 0.26), Vector2(-108, -214), Vector2(66, 66), true, "shield")
+	_add_btn("RUNE", "cast_rune", Color(0.36, 0.72, 1.0), Vector2(-288, -162), Vector2(66, 66), true, "rune")
+	_add_btn("GLIDE", "jump", Color(0.75, 0.78, 0.88), Vector2(-294, -84), Vector2(62, 62), true, "wing")
 
 	# Upper right utility cluster
-	_add_btn("LOCK", "lock_on", Color(0.92, 0.76, 0.32), Vector2(-108, -292), Vector2(76, 40), false)
-	use_btn = _add_btn("USE", "interact", Color(0.45, 0.62, 0.52), Vector2(-194, -292), Vector2(76, 40), false)
+	_add_btn("LOCK", "lock_on", Color(0.92, 0.76, 0.32), Vector2(-108, -292), Vector2(80, 40), false, "lock")
+	use_btn = _add_btn("USE", "interact", Color(0.45, 0.62, 0.52), Vector2(-196, -292), Vector2(80, 40), false, "hand")
 
 	# Bottom-center utility rows (context-smart build tools appear only in build mode)
-	_add_center_btn("WPN", "swap_weapon", Color(0.78, 0.8, 0.88), Vector2(-154, -96), Vector2(70, 36))
-	_add_center_btn("RUNE+", "swap_rune", Color(0.42, 0.72, 1.0), Vector2(-76, -96), Vector2(70, 36))
-	_add_center_btn("OIL", "apply_oil", Color(1.0, 0.5, 0.16), Vector2(2, -96), Vector2(70, 36))
-	_add_center_btn("HEAL", "use_potion", Color(0.32, 0.9, 0.46), Vector2(80, -96), Vector2(70, 36))
-	_add_center_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-128, -50), Vector2(74, 36))
+	_add_center_btn("WPN", "swap_weapon", Color(0.78, 0.8, 0.88), Vector2(-168, -96), Vector2(78, 36), "sword")
+	_add_center_btn("RUNE+", "swap_rune", Color(0.42, 0.72, 1.0), Vector2(-84, -96), Vector2(82, 36), "rune")
+	_add_center_btn("OIL", "apply_oil", Color(1.0, 0.5, 0.16), Vector2(4, -96), Vector2(74, 36), "flame")
+	_add_center_btn("HEAL", "use_potion", Color(0.32, 0.9, 0.46), Vector2(84, -96), Vector2(80, 36), "flask")
+	_add_center_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-150, -50), Vector2(84, 36), "hammer")
 
-	build_piece_btn = _add_center_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(-46, -50), Vector2(72, 36))
-	build_rot_btn = _add_center_btn("ROT", "rotate_build", Color(0.55, 0.78, 0.96), Vector2(34, -50), Vector2(58, 36))
-	build_del_btn = _add_center_btn("DEL", "dismantle_build", Color(0.92, 0.34, 0.28), Vector2(98, -50), Vector2(58, 36))
+	build_piece_btn = _add_center_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(-60, -50), Vector2(82, 36), "hammer")
+	build_rot_btn = _add_center_btn("ROT", "rotate_build", Color(0.55, 0.78, 0.96), Vector2(28, -50), Vector2(68, 36), "rotate")
+	build_del_btn = _add_center_btn("DEL", "dismantle_build", Color(0.92, 0.34, 0.28), Vector2(102, -50), Vector2(68, 36), "trash")
 	build_piece_btn.visible = false
 	build_rot_btn.visible = false
 	build_del_btn.visible = false
@@ -127,13 +127,15 @@ func _add_btn(
 	accent: Color,
 	pos_from_br: Vector2,
 	btn_size: Vector2,
-	circle: bool
+	circle: bool,
+	icon: String = ""
 ) -> TouchActionButton:
 	var btn: TouchActionButton = TouchActionButton.new()
 	btn.label_text = text
 	btn.action_name = action
 	btn.accent_color = accent
 	btn.is_circle = circle
+	btn.icon_type = icon
 	btn.anchor_left = 1.0
 	btn.anchor_right = 1.0
 	btn.anchor_top = 1.0
@@ -151,13 +153,15 @@ func _add_center_btn(
 	action: String,
 	accent: Color,
 	pos_from_bc: Vector2,
-	btn_size: Vector2
+	btn_size: Vector2,
+	icon: String = ""
 ) -> TouchActionButton:
 	var btn: TouchActionButton = TouchActionButton.new()
 	btn.label_text = text
 	btn.action_name = action
 	btn.accent_color = accent
 	btn.is_circle = false
+	btn.icon_type = icon
 	btn.anchor_left = 0.5
 	btn.anchor_right = 0.5
 	btn.anchor_top = 1.0

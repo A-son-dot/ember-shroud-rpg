@@ -1,5 +1,6 @@
 extends Node
-## Lightweight gl_compatibility-safe VFX helper for hit sparks and floating damage numbers.
+## Lightweight gl_compatibility-safe VFX helper for hit sparks, shockwave rings,
+## and floating 3D damage numbers.
 ## Autoload singleton — intentionally omits class_name.
 
 
@@ -37,6 +38,34 @@ func spawn_sparks(world_pos: Vector3, color: Color, amount: int = 12, speed: flo
 		if is_instance_valid(p):
 			p.queue_free()
 	)
+
+
+func spawn_shockwave(world_pos: Vector3, color: Color, max_radius: float = 4.5, duration: float = 0.42) -> void:
+	var root: Node = get_tree().current_scene
+	if root == null:
+		return
+	var ring: MeshInstance3D = MeshInstance3D.new()
+	var tor: TorusMesh = TorusMesh.new()
+	tor.inner_radius = 0.72
+	tor.outer_radius = 1.0
+	ring.mesh = tor
+
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(color.r, color.g, color.b, 0.85)
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring.material_override = mat
+
+	root.add_child(ring)
+	ring.global_position = world_pos
+	ring.scale = Vector3(0.35, 0.35, 0.35)
+
+	var tw: Tween = ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(max_radius, 0.35, max_radius), duration)
+	tw.tween_property(mat, "albedo_color:a", 0.0, duration)
+	tw.chain().tween_callback(ring.queue_free)
 
 
 func spawn_damage_number(world_pos: Vector3, text: String, color: Color, font_size: int = 44) -> void:

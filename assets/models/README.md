@@ -1,15 +1,14 @@
-# Drop-In 3D Models (CC0 KayKit / Quaternius)
+# Bundled CC0 3D Models (KayKit)
 
-Drop `.glb` models into this folder to automatically replace the procedural placeholder meshes — **zero code changes required**:
+This folder now **ships directly with CC0 1.0 animated 3D models** by **Kay Lousberg (KayKit)** — see `LICENSE_KAYKIT_CC0.txt`.
 
-| File name | Replaces |
+| Path | Model |
 | --- | --- |
-| `player.glb` | Player Ranger-Warden character mesh |
-| `sentinel.glb` | Shroud Sentinel boss mesh |
-| `stalker.glb` | Shroud Stalker enemy mesh |
-| `wraith.glb` | Cinder Wraith enemy mesh |
+| `player.glb` | KayKit *Knight* (76 animations, hand sockets) |
+| `sentinel.glb` | KayKit *Skeleton Warrior* (95 animations) |
+| `stalker.glb` | KayKit *Skeleton Rogue* (95 animations) |
+| `wraith.glb` | KayKit *Skeleton Mage* (95 animations) |
+| `weapons/` | `sword_1handed`, `axe_2handed`, `dagger`, `shield_badge` + texture atlases |
+| `props/` | `wall`, `wall_arched`, `pillar_decorated`, `floor_tile`, `torch_lit`, `table_alchemy`, `banner_blue`, `banner_red`, `rubble`, `chest_gold` |
 
-## Recommended Free CC0 Packs
-- **KayKit (Kay Lousberg):** *Adventurers*, *Skeletons*, *Dungeon Pack* — chunky stylized Warcraft-like silhouettes with single-palette textures (super fast on Android!).
-- **Quaternius:** Low-poly fantasy characters, weapons, medieval buildings, and nature packs.
-- Prefer **glTF Binary (`.glb`)** format for cleanest import in Godot 4.8 on Android.
+You can replace any `.glb` with another CC0 model (KayKit / Quaternius) using the same filename; `ModelLoader` keeps fallback procedural meshes automatically if a file is missing.

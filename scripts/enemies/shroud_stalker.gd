@@ -1,6 +1,7 @@
 class_name ShroudStalker
 extends CharacterBody3D
-## Fast hunched prowler enemy rewarding Daggers, quick dodges, and Gold-flash Parries.
+## Fast prowler enemy powered by CC0 KayKit Skeleton_Rogue.glb with bone-socketed dagger,
+## skeletal animations, overhead PARRY/STAGGERED cues, and synergies.
 
 enum AIState { IDLE, CHASE, TELEGRAPH, STRIKE, RECOVER, STAGGERED, DEAD }
 
@@ -26,15 +27,22 @@ var chill_timer: float = 0.0
 
 var visual_root: Node3D = null
 var fallback_rig: Node3D = null
-var body_mat: StandardMaterial3D = null
-var eye_mat: StandardMaterial3D = null
+var char_model: Node3D = null
+var char_anim: AnimationPlayer = null
+var char_skeleton: Skeleton3D = null
 var telegraph_ring: MeshInstance3D = null
+var overhead_hud: EnemyBillboardHUD = null
+var _last_ov: String = ""
 
 
 func _ready() -> void:
 	add_to_group("enemies")
 	hp = max_hp
 	_build_visuals()
+	overhead_hud = EnemyBillboardHUD.new()
+	overhead_hud.position = Vector3(0.0, 2.55, 0.0)
+	add_child(overhead_hud)
+	overhead_hud.update_bars(hp, max_hp, posture, max_posture)
 
 
 func _build_visuals() -> void:
@@ -43,55 +51,37 @@ func _build_visuals() -> void:
 	fallback_rig = Node3D.new()
 	visual_root.add_child(fallback_rig)
 
-	body_mat = StandardMaterial3D.new()
+	var body_mat: StandardMaterial3D = StandardMaterial3D.new()
 	body_mat.albedo_color = Color(0.24, 0.16, 0.3)
-	body_mat.roughness = 0.65
-
-	eye_mat = StandardMaterial3D.new()
-	eye_mat.albedo_color = Color(0.95, 0.78, 0.22)
-	eye_mat.emission_enabled = true
-	eye_mat.emission = Color(0.95, 0.72, 0.18)
-	eye_mat.emission_energy_multiplier = 2.4
-
 	var torso: MeshInstance3D = MeshInstance3D.new()
 	var tbox: BoxMesh = BoxMesh.new()
-	tbox.size = Vector3(0.72, 0.65, 1.35)
+	tbox.size = Vector3(0.72, 1.3, 0.72)
 	torso.mesh = tbox
 	torso.material_override = body_mat
-	torso.position = Vector3(0.0, 0.72, 0.0)
+	torso.position = Vector3(0.0, 0.75, 0.0)
 	fallback_rig.add_child(torso)
 
-	var head: MeshInstance3D = MeshInstance3D.new()
-	var hbox: BoxMesh = BoxMesh.new()
-	hbox.size = Vector3(0.5, 0.45, 0.52)
-	head.mesh = hbox
-	head.material_override = body_mat
-	head.position = Vector3(0.0, 1.08, -0.78)
-	fallback_rig.add_child(head)
-
-	for side in [-1.0, 1.0]:
-		var eye: MeshInstance3D = MeshInstance3D.new()
-		var esph: SphereMesh = SphereMesh.new()
-		esph.radius = 0.07
-		esph.height = 0.14
-		eye.mesh = esph
-		eye.material_override = eye_mat
-		eye.position = Vector3(side * 0.14, 1.12, -1.04)
-		fallback_rig.add_child(eye)
-
-	ModelLoader.try_attach_glb(visual_root, "res://assets/models/stalker.glb", fallback_rig)
+	var info: Dictionary = ModelLoader.attach_character_glb(visual_root, "res://assets/models/stalker.glb", fallback_rig, Vector3(1.05, 1.05, 1.05))
+	if not info.is_empty():
+		char_model = info.get("model") as Node3D
+		char_anim = info.get("anim") as AnimationPlayer
+		char_skeleton = info.get("skeleton") as Skeleton3D
+		var holder: Node3D = Node3D.new()
+		ModelLoader.attach_to_bone(char_skeleton, ["handslot.r", "hand.r"], holder)
+		ModelLoader.try_attach_prop(holder, "res://assets/models/weapons/dagger.gltf")
+		ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.12)
 
 	telegraph_ring = MeshInstance3D.new()
 	var tor: TorusMesh = TorusMesh.new()
-	tor.inner_radius = 1.2
-	tor.outer_radius = 1.45
+	tor.inner_radius = 1.25
+	tor.outer_radius = 1.55
 	telegraph_ring.mesh = tor
 	var tmat: StandardMaterial3D = StandardMaterial3D.new()
 	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	tmat.albedo_color = Color(1.0, 0.84, 0.22, 0.75)
+	tmat.albedo_color = Color(1.0, 0.84, 0.22, 0.8)
 	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	telegraph_ring.material_override = tmat
-	telegraph_ring.position = Vector3(0.0, 0.1, 0.0)
+	telegraph_ring.position = Vector3(0.0, 0.12, 0.0)
 	telegraph_ring.visible = false
 	add_child(telegraph_ring)
 
@@ -117,6 +107,7 @@ func _physics_process(delta: float) -> void:
 		AIState.IDLE:
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
 			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
+			ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.15)
 			if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range:
 				state = AIState.CHASE
 		AIState.CHASE:
@@ -128,8 +119,11 @@ func _physics_process(delta: float) -> void:
 				var dist: float = flat.length()
 				if dist <= attack_range:
 					state = AIState.TELEGRAPH
-					state_timer = 0.52
+					state_timer = 0.56
 					has_hit = false
+					if overhead_hud != null:
+						overhead_hud.set_cue("parry")
+					ModelLoader.play_anim(char_anim, ["Taunt", "Idle_Combat"], 0.08, 1.4, true)
 				elif dist > aggro_range * 1.5:
 					state = AIState.IDLE
 				elif flat.length_squared() > 0.001:
@@ -137,24 +131,27 @@ func _physics_process(delta: float) -> void:
 					velocity.x = d.x * move_speed * sm
 					velocity.z = d.z * move_speed * sm
 					_face(d, delta, 10.0)
+					ModelLoader.play_anim(char_anim, ["Running_A", "Walking_A"], 0.12, 1.25 * sm)
 		AIState.TELEGRAPH:
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 10.0))
 			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 10.0))
 			if target_player != null:
-				var to_p: Vector3 = target_player.global_position - global_position
-				_face(to_p, delta, 8.0)
+				_face(target_player.global_position - global_position, delta, 8.0)
 			if telegraph_ring != null:
 				telegraph_ring.visible = true
 			if state_timer <= 0.0:
 				state = AIState.STRIKE
-				state_timer = 0.24
+				state_timer = 0.26
+				if overhead_hud != null:
+					overhead_hud.set_cue("")
+				ModelLoader.play_anim(char_anim, ["1H_Melee_Attack_Jump_Chop", "1H_Melee_Attack_Stab"], 0.05, 1.7, true)
 				var fwd: Vector3 = -visual_root.global_transform.basis.z
 				velocity.x = fwd.x * 11.5
 				velocity.z = fwd.z * 11.5
 		AIState.STRIKE:
 			if telegraph_ring != null:
 				telegraph_ring.visible = false
-			if not has_hit and target_player != null and global_position.distance_to(target_player.global_position) <= 2.3:
+			if not has_hit and target_player != null and global_position.distance_to(target_player.global_position) <= 2.35:
 				has_hit = true
 				if target_player.has_method("receive_attack"):
 					target_player.call("receive_attack", 14.0, 12.0, self, "shadow", false)
@@ -164,17 +161,24 @@ func _physics_process(delta: float) -> void:
 		AIState.RECOVER:
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
 			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
+			ModelLoader.play_anim(char_anim, ["Idle_Combat", "Idle"], 0.14)
 			if state_timer <= 0.0:
 				state = AIState.CHASE
 		AIState.STAGGERED:
 			if telegraph_ring != null:
 				telegraph_ring.visible = false
+			if overhead_hud != null:
+				overhead_hud.set_cue("stagger")
 			velocity.x = lerpf(velocity.x, 0.0, minf(1.0, delta * 8.0))
 			velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 8.0))
 			if state_timer <= 0.0:
+				if overhead_hud != null:
+					overhead_hud.set_cue("")
 				posture = 0.0
 				state = AIState.CHASE
 	move_and_slide()
+	if overhead_hud != null:
+		overhead_hud.update_bars(hp, max_hp, posture, max_posture)
 
 
 func _find_player() -> void:
@@ -198,23 +202,28 @@ func _update_statuses(delta: float) -> void:
 		if burn_tick_timer <= 0.0:
 			burn_tick_timer = 0.8
 			_apply_hp_loss(7.0)
-			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.7, 0.0), "7", Color(1.0, 0.5, 0.16), 32)
+			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.9, 0.0), "7", Color(1.0, 0.5, 0.16), 32)
 	if chill_timer > 0.0:
 		chill_timer -= delta
 
-	if body_mat != null:
-		if flash_timer > 0.0:
-			body_mat.albedo_color = Color(0.98, 0.96, 0.94)
-			body_mat.emission_enabled = true
-			body_mat.emission = Color(1.0, 0.95, 0.88)
-		else:
-			body_mat.emission_enabled = false
-			if chill_timer > 0.0:
-				body_mat.albedo_color = Color(0.3, 0.56, 0.84)
-			elif burn_timer > 0.0:
-				body_mat.albedo_color = Color(0.65, 0.25, 0.14)
+	var ov: String = "none"
+	if flash_timer > 0.0:
+		ov = "flash"
+	elif chill_timer > 0.0:
+		ov = "chill"
+	elif burn_timer > 0.0:
+		ov = "burn"
+	if ov != _last_ov:
+		_last_ov = ov
+		if char_model != null:
+			if ov == "flash":
+				ModelLoader.set_model_emission(char_model, true, Color(1.0, 0.96, 0.92), 1.8)
+			elif ov == "chill":
+				ModelLoader.set_model_emission(char_model, true, Color(0.28, 0.72, 1.0), 0.75)
+			elif ov == "burn":
+				ModelLoader.set_model_emission(char_model, true, Color(1.0, 0.36, 0.12), 0.75)
 			else:
-				body_mat.albedo_color = Color(0.24, 0.16, 0.3)
+				ModelLoader.set_model_emission(char_model, false)
 
 
 func apply_status(status_name: String) -> void:
@@ -238,12 +247,13 @@ func receive_damage(damage: float, poise_dmg: float, _elem: String, is_heavy: bo
 		col = Color(0.42, 0.92, 1.0)
 		SaveManager.record_synergy("Frost Shatter")
 		SoundManager.play("synergy_boom")
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.4, 0.0), col, 4.0, 0.38)
 		GameEvents.synergy_triggered.emit("Frost Shatter", 32.0)
 	if status_apply != "":
 		apply_status(status_apply)
 	flash_timer = 0.12
-	VfxManager.spawn_sparks(global_position + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.72, 0.34), 8, 4.5)
-	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.7, 0.0), "%.0f" % total, col, 40)
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.72, 0.34), 8, 4.5)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.9, 0.0), "%.0f" % total, col, 40)
 	_apply_hp_loss(total)
 	_add_posture(poise_dmg)
 	emit_target_hud()
@@ -266,11 +276,12 @@ func receive_rune_hit(rune: RuneData, status_apply: String, _attacker: Node3D) -
 		col = Color(0.48, 0.96, 1.0)
 		SaveManager.record_synergy(rune.synergy_name)
 		SoundManager.play("synergy_boom")
+		VfxManager.spawn_shockwave(global_position + Vector3(0.0, 0.4, 0.0), col, 4.2, 0.38)
 		GameEvents.synergy_triggered.emit(rune.synergy_name, rune.synergy_bonus_damage)
 	elif status_apply != "":
 		apply_status(status_apply)
 	flash_timer = 0.12
-	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.8, 0.0), "%.0f" % total, col, 44)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.0, 0.0), "%.0f" % total, col, 44)
 	_apply_hp_loss(total)
 	_add_posture(poise_dmg)
 	emit_target_hud()
@@ -279,6 +290,8 @@ func receive_rune_hit(rune: RuneData, status_apply: String, _attacker: Node3D) -
 func on_parried(poise_dmg: float) -> void:
 	if telegraph_ring != null:
 		telegraph_ring.visible = false
+	if overhead_hud != null:
+		overhead_hud.set_cue("")
 	_add_posture(poise_dmg)
 	emit_target_hud()
 
@@ -290,6 +303,7 @@ func _add_posture(amount: float) -> void:
 	if posture >= max_posture:
 		state = AIState.STAGGERED
 		state_timer = 2.4
+		ModelLoader.play_anim(char_anim, ["Hit_B", "Hit_A"], 0.08, 0.75, true)
 		GameEvents.toast_message.emit("STALKER STAGGERED!", Color(1.0, 0.85, 0.25))
 
 
@@ -299,6 +313,8 @@ func _apply_hp_loss(amount: float) -> void:
 		state = AIState.DEAD
 		if telegraph_ring != null:
 			telegraph_ring.visible = false
+		if overhead_hud != null:
+			overhead_hud.visible = false
 		GameEvents.enemy_target_cleared.emit()
 		SaveManager.add_material("shroud_essence", 1)
 		SaveManager.add_material("emberbloom", 1)
