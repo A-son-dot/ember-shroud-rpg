@@ -18,11 +18,11 @@ A zero-dependency, **Android + PC** classless discovery action RPG prototype bui
 ---
 
 ## Opening on Godot for Android (No PC Required)
-1. Install **Godot 4.3+** (4.4–4.7 recommended) on your Android device.
+1. Install **Godot 4.8** on your Android device.
 2. Copy or unzip the `ember_shroud_rpg` folder into a writable directory (e.g., `Documents/ember_shroud_rpg`).
 3. Open Godot → **Import** → select `project.godot`.
    - **Tip:** If you use a Samsung phone, switch to **Gboard** before editing scripts (Samsung Keyboard has a known input bug in the Godot Android editor).
-   - **Tip:** Note that `project.godot` selects `Jolt Physics` under `[physics]`. On Godot 4.3 (before built-in Jolt), Godot will safely ignore the setting and use default physics; on Godot 4.4+, Jolt activates automatically.
+   - **Tip:** `project.godot` uses `Jolt Physics` (built into Godot 4.4–4.8) and the `gl_compatibility` renderer for widest Android GPU support.
 4. Tap **Run** (Play button) — Touch Controls appear automatically on touchscreen devices!
 
 ### Exporting Without a PC
@@ -85,7 +85,7 @@ ember_shroud_rpg/
 │   ├── player/        # PlayerController (state machine, combat, oil, glide, build)
 │   ├── enemies/       # ShroudSentinel AI (telegraphs, posture, synergies)
 │   ├── world/         # MainWorld, HearthShrine, ShroudZone, DiscoveryPedestal, BuildPiece
-│   └── ui/            # HUD, TouchControls, VirtualJoystick
+│   └── ui/            # HUD, TouchControls, TouchThumbstick, TouchActionButton
 └── scenes/
     ├── main.tscn
     ├── player/player.tscn

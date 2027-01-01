@@ -8,7 +8,7 @@ func _ready() -> void:
 
 
 func _register_defaults() -> void:
-	# Movement (WASD + Left Stick + VirtualJoystick)
+	# Movement (WASD + Left Stick + TouchThumbstick)
 	_ensure_action("move_left", [KEY_A], [], [JOY_AXIS_LEFT_X], [-1.0])
 	_ensure_action("move_right", [KEY_D], [], [JOY_AXIS_LEFT_X], [1.0])
 	_ensure_action("move_forward", [KEY_W], [], [JOY_AXIS_LEFT_Y], [-1.0])
@@ -56,17 +56,17 @@ func _ensure_action(
 
 	for keycode in keys:
 		var ev_key: InputEventKey = InputEventKey.new()
-		ev_key.physical_keycode = keycode as Key
+		ev_key.physical_keycode = keycode
 		InputMap.action_add_event(action_name, ev_key)
 
 	for btn in joy_buttons:
 		var ev_btn: InputEventJoypadButton = InputEventJoypadButton.new()
-		ev_btn.button_index = btn as JoyButton
+		ev_btn.button_index = btn
 		InputMap.action_add_event(action_name, ev_btn)
 
 	for i in range(joy_axes.size()):
 		var ev_axis: InputEventJoypadMotion = InputEventJoypadMotion.new()
-		ev_axis.axis = joy_axes[i] as JoyAxis
+		ev_axis.axis = joy_axes[i]
 		if i < joy_axis_values.size():
 			ev_axis.axis_value = float(joy_axis_values[i])
 		else:
@@ -75,5 +75,5 @@ func _ensure_action(
 
 	for mbtn in mouse_buttons:
 		var ev_mouse: InputEventMouseButton = InputEventMouseButton.new()
-		ev_mouse.button_index = mbtn as MouseButton
+		ev_mouse.button_index = mbtn
 		InputMap.action_add_event(action_name, ev_mouse)

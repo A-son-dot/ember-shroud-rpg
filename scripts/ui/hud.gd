@@ -38,6 +38,10 @@ func _ready() -> void:
 
 
 func _build_hud() -> void:
+	# Touch controls layer first so top-right HUD buttons sit above the camera drag zone
+	touch_controls = TouchControls.new()
+	add_child(touch_controls)
+
 	# Top-left player vitals
 	var stats_box: VBoxContainer = VBoxContainer.new()
 	stats_box.position = Vector2(20, 18)
@@ -169,10 +173,6 @@ func _build_hud() -> void:
 	interact_label.add_theme_constant_override("outline_size", 4)
 	interact_label.visible = false
 	add_child(interact_label)
-
-	# Touch controls layer
-	touch_controls = TouchControls.new()
-	add_child(touch_controls)
 
 
 func _make_bar(fill_color: Color, height_px: float) -> ProgressBar:

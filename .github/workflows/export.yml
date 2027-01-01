@@ -7,7 +7,7 @@ on:
       - "v*"
 
 env:
-  GODOT_VERSION: "4.4"
+  GODOT_VERSION: "4.8"
   EXPORT_NAME: "ember_and_shroud"
   PROJECT_PATH: "."
 
@@ -16,7 +16,7 @@ jobs:
     name: Export Linux (PC)
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.4
+      image: barichello/godot-ci:4.8
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -53,7 +53,7 @@ jobs:
     name: Export Windows (PC)
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.4
+      image: barichello/godot-ci:4.8
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
     name: Export Android Debug APK
     runs-on: ubuntu-latest
     container:
-      image: barichello/godot-ci:4.4
+      image: barichello/godot-ci:4.8
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -1,8 +1,8 @@
 class_name TouchControls
 extends Control
-## Multitouch overlay hosting VirtualJoystick, camera drag area, and Souls/Witcher/Build buttons.
+## Multitouch overlay hosting TouchThumbstick, camera drag area, and Souls/Witcher/Build buttons.
 
-var joystick: VirtualJoystick = null
+var joystick: TouchThumbstick = null
 var cam_drag_zone: Control = null
 var cam_touch_index: int = -1
 var cam_last_pos: Vector2 = Vector2.ZERO
@@ -28,6 +28,7 @@ func _build_camera_zone() -> void:
 	cam_drag_zone = Control.new()
 	cam_drag_zone.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cam_drag_zone.anchor_left = 0.42
+	cam_drag_zone.offset_top = 64.0
 	cam_drag_zone.mouse_filter = Control.MOUSE_FILTER_PASS
 	cam_drag_zone.gui_input.connect(_on_cam_zone_input)
 	add_child(cam_drag_zone)
@@ -55,7 +56,7 @@ func _on_cam_zone_input(event: InputEvent) -> void:
 
 
 func _build_joystick() -> void:
-	joystick = VirtualJoystick.new()
+	joystick = TouchThumbstick.new()
 	joystick.anchor_left = 0.0
 	joystick.anchor_right = 0.0
 	joystick.anchor_top = 1.0

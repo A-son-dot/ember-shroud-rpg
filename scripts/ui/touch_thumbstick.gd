@@ -1,4 +1,4 @@
-class_name VirtualJoystick
+class_name TouchThumbstick
 extends Control
 ## Pure GDScript multitouch analog thumbstick driving shared InputMap movement actions.
 

@@ -61,6 +61,11 @@ func _on_body_exited(body: Node3D) -> void:
 
 
 func _process(delta: float) -> void:
+	if env_ref == null and world_env_path != NodePath(""):
+		var we: Node = get_node_or_null(world_env_path)
+		if we is WorldEnvironment:
+			env_ref = (we as WorldEnvironment).environment
+
 	var target_col: Color = shroud_fog_color if (player_inside and not is_cleared) else normal_fog_color
 	var target_den: float = shroud_fog_density if (player_inside and not is_cleared) else normal_fog_density
 

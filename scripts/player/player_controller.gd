@@ -125,7 +125,7 @@ func _ready() -> void:
 	_build_hitbox()
 	_build_ghost_preview()
 	_apply_weapon_visuals()
-	_emit_loadout()
+	call_deferred("_emit_loadout")
 	_emit_stats()
 
 
