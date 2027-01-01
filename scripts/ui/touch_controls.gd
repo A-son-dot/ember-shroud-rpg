@@ -1,18 +1,21 @@
 class_name TouchControls
 extends Control
-## Multitouch overlay hosting TouchThumbstick, camera drag area, and Souls/Witcher/Build buttons.
+## Multitouch overlay hosting TouchThumbstick, direct _input camera drag, and
+## Souls/Witcher/Build buttons anchored cleanly for phone and tablet screens.
 
 var joystick: TouchThumbstick = null
-var cam_drag_zone: Control = null
 var cam_touch_index: int = -1
 var cam_last_pos: Vector2 = Vector2.ZERO
 var player_ref: PlayerController = null
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_camera_zone()
 	_build_joystick()
 	_build_action_buttons()
 	call_deferred("_find_player")
@@ -24,35 +27,33 @@ func _find_player() -> void:
 		player_ref = players[0] as PlayerController
 
 
-func _build_camera_zone() -> void:
-	cam_drag_zone = Control.new()
-	cam_drag_zone.set_anchors_preset(Control.PRESET_FULL_RECT)
-	cam_drag_zone.anchor_left = 0.42
-	cam_drag_zone.offset_top = 64.0
-	cam_drag_zone.mouse_filter = Control.MOUSE_FILTER_PASS
-	cam_drag_zone.gui_input.connect(_on_cam_zone_input)
-	add_child(cam_drag_zone)
-
-
-func _on_cam_zone_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
 	if player_ref == null or not is_instance_valid(player_ref):
 		_find_player()
 	if player_ref == null:
 		return
 
+	# Child buttons and TouchThumbstick receive _input before this parent node
+	# and mark their touches handled, so only unclaimed touches reach camera drag.
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed and cam_touch_index == -1:
+		var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * st.position
+		if st.pressed and cam_touch_index == -1 and local_pos.x >= size.x * 0.38 and local_pos.y >= 64.0:
 			cam_touch_index = st.index
 			cam_last_pos = st.position
+			get_viewport().set_input_as_handled()
 		elif not st.pressed and st.index == cam_touch_index:
 			cam_touch_index = -1
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
 		if sd.index == cam_touch_index:
 			var delta_pos: Vector2 = sd.position - cam_last_pos
 			cam_last_pos = sd.position
 			player_ref.add_camera_look(delta_pos * 0.0068)
+			get_viewport().set_input_as_handled()
 
 
 func _build_joystick() -> void:
@@ -81,13 +82,13 @@ func _build_action_buttons() -> void:
 	_add_btn("LOCK", "lock_on", Color(0.92, 0.76, 0.32), Vector2(-108, -292), Vector2(76, 40), false)
 	_add_btn("USE", "interact", Color(0.42, 0.92, 0.62), Vector2(-194, -292), Vector2(76, 40), false)
 
-	# Lower center utility row (Enshrouded build + Witcher prep + classless swaps)
-	_add_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-438, -56), Vector2(72, 38), false)
-	_add_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(-516, -56), Vector2(70, 38), false)
-	_add_btn("WPN", "swap_weapon", Color(0.78, 0.8, 0.88), Vector2(-438, -102), Vector2(72, 38), false)
-	_add_btn("RUNE+", "swap_rune", Color(0.42, 0.72, 1.0), Vector2(-516, -102), Vector2(70, 38), false)
-	_add_btn("OIL", "apply_oil", Color(1.0, 0.5, 0.16), Vector2(-594, -102), Vector2(70, 38), false)
-	_add_btn("HEAL", "use_potion", Color(0.32, 0.9, 0.46), Vector2(-594, -56), Vector2(70, 38), false)
+	# Bottom-center utility rows (Enshrouded build + Witcher prep + classless swaps)
+	_add_center_btn("WPN", "swap_weapon", Color(0.78, 0.8, 0.88), Vector2(-154, -96), Vector2(70, 36))
+	_add_center_btn("RUNE+", "swap_rune", Color(0.42, 0.72, 1.0), Vector2(-76, -96), Vector2(70, 36))
+	_add_center_btn("OIL", "apply_oil", Color(1.0, 0.5, 0.16), Vector2(2, -96), Vector2(70, 36))
+	_add_center_btn("HEAL", "use_potion", Color(0.32, 0.9, 0.46), Vector2(80, -96), Vector2(70, 36))
+	_add_center_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-96, -50), Vector2(92, 36))
+	_add_center_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(4, -50), Vector2(92, 36))
 
 
 func _add_btn(
@@ -111,4 +112,27 @@ func _add_btn(
 	btn.offset_top = pos_from_br.y
 	btn.offset_right = pos_from_br.x + btn_size.x
 	btn.offset_bottom = pos_from_br.y + btn_size.y
+	add_child(btn)
+
+
+func _add_center_btn(
+	text: String,
+	action: String,
+	accent: Color,
+	pos_from_bc: Vector2,
+	btn_size: Vector2
+) -> void:
+	var btn: TouchActionButton = TouchActionButton.new()
+	btn.label_text = text
+	btn.action_name = action
+	btn.accent_color = accent
+	btn.is_circle = false
+	btn.anchor_left = 0.5
+	btn.anchor_right = 0.5
+	btn.anchor_top = 1.0
+	btn.anchor_bottom = 1.0
+	btn.offset_left = pos_from_bc.x
+	btn.offset_top = pos_from_bc.y
+	btn.offset_right = pos_from_bc.x + btn_size.x
+	btn.offset_bottom = pos_from_bc.y + btn_size.y
 	add_child(btn)

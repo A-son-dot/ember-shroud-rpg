@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Dark-fantasy HUD displaying player stats, boss posture bar, Shroud timer,
 ## loadout/comfort badges, discovery toasts, interact prompts, and Touch UI toggle.
 
+var ui_root: Control = null
 var hp_bar: ProgressBar = null
 var stamina_bar: ProgressBar = null
 var focus_bar: ProgressBar = null
@@ -25,7 +26,7 @@ var toast_timer: float = 0.0
 
 var touch_controls: TouchControls = null
 var touch_toggle_btn: TouchActionButton = null
-var last_toggle_state: bool = false
+var user_hid_touch_ui: bool = false
 
 
 func _ready() -> void:
@@ -33,21 +34,32 @@ func _ready() -> void:
 	_build_hud()
 	_connect_signals()
 	# Auto-enable touch controls on phones/tablets
-	var is_touch: bool = DisplayServer.is_touchscreen_available()
+	var is_touch: bool = (
+		DisplayServer.is_touchscreen_available()
+		or OS.has_feature("mobile")
+		or OS.has_feature("android")
+		or OS.has_feature("ios")
+	)
 	touch_controls.visible = is_touch
 
 
 func _build_hud() -> void:
-	# Touch controls layer first so top-right HUD buttons sit above the camera drag zone
+	# Explicit full-rect Control root so child anchors always track viewport size
+	ui_root = Control.new()
+	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(ui_root)
+
+	# Touch controls layer first so HUD buttons/panels sit cleanly above it
 	touch_controls = TouchControls.new()
-	add_child(touch_controls)
+	ui_root.add_child(touch_controls)
 
 	# Top-left player vitals
 	var stats_box: VBoxContainer = VBoxContainer.new()
 	stats_box.position = Vector2(20, 18)
 	stats_box.custom_minimum_size = Vector2(260, 0)
 	stats_box.add_theme_constant_override("separation", 5)
-	add_child(stats_box)
+	ui_root.add_child(stats_box)
 
 	hp_bar = _make_bar(Color(0.84, 0.2, 0.22), 18.0)
 	stamina_bar = _make_bar(Color(0.24, 0.78, 0.36), 13.0)
@@ -86,7 +98,7 @@ func _build_hud() -> void:
 	sv.add_child(shroud_label)
 	sv.add_child(shroud_bar)
 	shroud_panel.add_child(sv)
-	add_child(shroud_panel)
+	ui_root.add_child(shroud_panel)
 
 	# Top-center boss health & posture panel
 	boss_panel = PanelContainer.new()
@@ -112,12 +124,12 @@ func _build_hud() -> void:
 	bv.add_child(boss_posture_bar)
 	bv.add_child(boss_status_label)
 	boss_panel.add_child(bv)
-	add_child(boss_panel)
+	ui_root.add_child(boss_panel)
 
 	# Top-right Touch UI toggle button (always clickable/tappable)
 	touch_toggle_btn = TouchActionButton.new()
 	touch_toggle_btn.label_text = "Touch UI"
-	touch_toggle_btn.action_name = "toggle_touch_ui"
+	touch_toggle_btn.action_name = ""
 	touch_toggle_btn.accent_color = Color(0.86, 0.72, 0.36)
 	touch_toggle_btn.is_circle = false
 	touch_toggle_btn.anchor_left = 1.0
@@ -126,7 +138,8 @@ func _build_hud() -> void:
 	touch_toggle_btn.offset_right = -18
 	touch_toggle_btn.offset_top = 18
 	touch_toggle_btn.offset_bottom = 52
-	add_child(touch_toggle_btn)
+	touch_toggle_btn.tapped.connect(_toggle_touch_ui)
+	ui_root.add_child(touch_toggle_btn)
 
 	# Center toast banner (discoveries, synergies, parries)
 	toast_label = Label.new()
@@ -140,7 +153,7 @@ func _build_hud() -> void:
 	toast_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
 	toast_label.add_theme_constant_override("outline_size", 4)
 	toast_label.visible = false
-	add_child(toast_label)
+	ui_root.add_child(toast_label)
 
 	# Build mode badge
 	build_label = Label.new()
@@ -155,7 +168,7 @@ func _build_hud() -> void:
 	build_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
 	build_label.add_theme_constant_override("outline_size", 3)
 	build_label.visible = false
-	add_child(build_label)
+	ui_root.add_child(build_label)
 
 	# Bottom-center interact prompt
 	interact_label = Label.new()
@@ -172,7 +185,7 @@ func _build_hud() -> void:
 	interact_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
 	interact_label.add_theme_constant_override("outline_size", 4)
 	interact_label.visible = false
-	add_child(interact_label)
+	ui_root.add_child(interact_label)
 
 
 func _make_bar(fill_color: Color, height_px: float) -> ProgressBar:
@@ -211,9 +224,21 @@ func _connect_signals() -> void:
 	GameEvents.toast_message.connect(_on_toast_message)
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and touch_controls != null and not touch_controls.visible and not user_hid_touch_ui:
+		touch_controls.visible = true
+
+
+func _toggle_touch_ui() -> void:
+	if touch_controls == null:
+		return
+	touch_controls.visible = not touch_controls.visible
+	user_hid_touch_ui = not touch_controls.visible
+
+
 func _process(delta: float) -> void:
-	if Input.is_action_just_pressed("toggle_touch_ui") and touch_controls != null:
-		touch_controls.visible = not touch_controls.visible
+	if Input.is_action_just_pressed("toggle_touch_ui"):
+		_toggle_touch_ui()
 
 	if toast_timer > 0.0:
 		toast_timer -= delta

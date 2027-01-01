@@ -1,6 +1,7 @@
 class_name TouchThumbstick
 extends Control
 ## Pure GDScript multitouch analog thumbstick driving shared InputMap movement actions.
+## Handles ScreenTouch/ScreenDrag in _input so sliding outside bounds always updates/releases.
 
 @export var max_radius: float = 68.0
 @export var deadzone: float = 0.14
@@ -27,23 +28,30 @@ func _draw() -> void:
 	draw_circle(center + knob_offset, max_radius * 0.42, Color(0.9, 0.76, 0.4, 0.78))
 
 
-func _gui_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed and touch_index == -1:
+		var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * st.position
+		if st.pressed and touch_index == -1 and Rect2(Vector2.ZERO, size).has_point(local_pos):
 			touch_index = st.index
-			_update_stick(st.position)
-			accept_event()
+			_update_stick(local_pos)
+			get_viewport().set_input_as_handled()
 		elif not st.pressed and st.index == touch_index:
 			touch_index = -1
 			_reset_stick()
-			accept_event()
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
 		if sd.index == touch_index:
-			_update_stick(sd.position)
-			accept_event()
-	elif event is InputEventMouseButton:
+			var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * sd.position
+			_update_stick(local_pos)
+			get_viewport().set_input_as_handled()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
