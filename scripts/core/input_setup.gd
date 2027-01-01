@@ -37,6 +37,9 @@ func _register_defaults() -> void:
 	_ensure_action("swap_rune", [KEY_2], [JOY_BUTTON_DPAD_RIGHT])
 	_ensure_action("apply_oil", [KEY_3])
 	_ensure_action("use_potion", [KEY_4])
+	_ensure_action("rotate_build", [KEY_T])
+	_ensure_action("dismantle_build", [KEY_X])
+	_ensure_action("toggle_codex", [KEY_C])
 	_ensure_action("toggle_touch_ui", [KEY_F1])
 
 

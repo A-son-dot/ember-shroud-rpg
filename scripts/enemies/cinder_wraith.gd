@@ -1,0 +1,273 @@
+class_name CinderWraith
+extends CharacterBody3D
+## Hovering ranged caster firing parry-reflectable ShadowOrb projectiles.
+
+enum AIState { IDLE, CASTING, COOLDOWN, STAGGERED, DEAD }
+
+@export var enemy_name: String = "Cinder Wraith"
+@export var bestiary_id: String = "cinder_wraith"
+@export var max_hp: float = 105.0
+@export var max_posture: float = 45.0
+@export var aggro_range: float = 20.0
+
+var hp: float = 105.0
+var posture: float = 0.0
+var state: AIState = AIState.IDLE
+var state_timer: float = 0.0
+var flash_timer: float = 0.0
+var hover_time: float = 0.0
+var base_y: float = 0.0
+var target_player: Node3D = null
+var burn_timer: float = 0.0
+var burn_tick_timer: float = 0.0
+var chill_timer: float = 0.0
+
+var visual_root: Node3D = null
+var fallback_rig: Node3D = null
+var cloak_mat: StandardMaterial3D = null
+
+
+func _ready() -> void:
+	add_to_group("enemies")
+	hp = max_hp
+	base_y = global_position.y
+	_build_visuals()
+
+
+func _build_visuals() -> void:
+	visual_root = Node3D.new()
+	add_child(visual_root)
+	fallback_rig = Node3D.new()
+	visual_root.add_child(fallback_rig)
+
+	cloak_mat = StandardMaterial3D.new()
+	cloak_mat.albedo_color = Color(0.32, 0.14, 0.42)
+	cloak_mat.emission_enabled = true
+	cloak_mat.emission = Color(0.55, 0.18, 0.85)
+	cloak_mat.emission_energy_multiplier = 0.6
+
+	var robe: MeshInstance3D = MeshInstance3D.new()
+	var rcyl: CylinderMesh = CylinderMesh.new()
+	rcyl.top_radius = 0.25
+	rcyl.bottom_radius = 0.72
+	rcyl.height = 2.0
+	robe.mesh = rcyl
+	robe.material_override = cloak_mat
+	robe.position = Vector3(0.0, 1.4, 0.0)
+	fallback_rig.add_child(robe)
+
+	var orb: MeshInstance3D = MeshInstance3D.new()
+	var osph: SphereMesh = SphereMesh.new()
+	osph.radius = 0.34
+	osph.height = 0.68
+	orb.mesh = osph
+	var omat: StandardMaterial3D = StandardMaterial3D.new()
+	omat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	omat.albedo_color = Color(0.86, 0.42, 1.0)
+	orb.material_override = omat
+	orb.position = Vector3(0.0, 2.35, -0.35)
+	fallback_rig.add_child(orb)
+
+	ModelLoader.try_attach_glb(visual_root, "res://assets/models/wraith.glb", fallback_rig)
+
+
+func is_alive() -> bool:
+	return state != AIState.DEAD
+
+
+func _physics_process(delta: float) -> void:
+	if state == AIState.DEAD:
+		return
+	hover_time += delta
+	if flash_timer > 0.0:
+		flash_timer -= delta
+	if state_timer > 0.0:
+		state_timer -= delta
+	global_position.y = base_y + sin(hover_time * 2.8) * 0.28
+
+	_update_statuses(delta)
+	_find_player()
+
+	match state:
+		AIState.IDLE:
+			if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range:
+				state = AIState.CASTING
+				state_timer = 1.15
+		AIState.CASTING:
+			if target_player == null:
+				state = AIState.IDLE
+			else:
+				var to_p: Vector3 = target_player.global_position - global_position
+				_face(to_p, delta, 6.0)
+				if state_timer <= 0.0:
+					_fire_orb()
+					state = AIState.COOLDOWN
+					state_timer = 2.6 if chill_timer <= 0.0 else 3.6
+		AIState.COOLDOWN:
+			if target_player != null:
+				_face(target_player.global_position - global_position, delta, 4.0)
+			if state_timer <= 0.0:
+				if target_player != null and global_position.distance_to(target_player.global_position) <= aggro_range * 1.25:
+					state = AIState.CASTING
+					state_timer = 1.1
+				else:
+					state = AIState.IDLE
+		AIState.STAGGERED:
+			if state_timer <= 0.0:
+				posture = 0.0
+				state = AIState.COOLDOWN
+				state_timer = 1.2
+
+
+func _fire_orb() -> void:
+	if target_player == null:
+		return
+	var origin: Vector3 = global_position + Vector3(0.0, 1.8, 0.0)
+	var target_pt: Vector3 = target_player.global_position + Vector3(0.0, 1.1, 0.0)
+	var dir: Vector3 = target_pt - origin
+	if dir.length_squared() < 0.001:
+		return
+	var orb: ShadowOrb = ShadowOrb.new()
+	orb.direction = dir.normalized()
+	orb.owner_enemy = self
+	get_parent().add_child(orb)
+	orb.global_position = origin
+	SoundManager.play("rune_fire", 0.1, -6.0)
+
+
+func _find_player() -> void:
+	if target_player != null and is_instance_valid(target_player):
+		return
+	var players: Array[Node] = get_tree().get_nodes_in_group("player")
+	if not players.is_empty() and players[0] is Node3D:
+		target_player = players[0] as Node3D
+
+
+func _face(dir: Vector3, delta: float, turn_speed: float) -> void:
+	var flat: Vector3 = Vector3(dir.x, 0.0, dir.z)
+	if flat.length_squared() > 0.001:
+		visual_root.rotation.y = lerp_angle(visual_root.rotation.y, atan2(-flat.x, -flat.z), minf(1.0, delta * turn_speed))
+
+
+func _update_statuses(delta: float) -> void:
+	if burn_timer > 0.0:
+		burn_timer -= delta
+		burn_tick_timer -= delta
+		if burn_tick_timer <= 0.0:
+			burn_tick_timer = 0.8
+			_apply_hp_loss(7.0)
+			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.5, 0.0), "7", Color(1.0, 0.5, 0.16), 32)
+	if chill_timer > 0.0:
+		chill_timer -= delta
+	if cloak_mat != null:
+		if flash_timer > 0.0:
+			cloak_mat.albedo_color = Color(1.0, 0.96, 0.94)
+			cloak_mat.emission = Color(1.0, 0.96, 0.9)
+		elif chill_timer > 0.0:
+			cloak_mat.albedo_color = Color(0.28, 0.58, 0.9)
+			cloak_mat.emission = Color(0.25, 0.65, 1.0)
+		elif burn_timer > 0.0:
+			cloak_mat.albedo_color = Color(0.68, 0.26, 0.14)
+			cloak_mat.emission = Color(1.0, 0.42, 0.12)
+		else:
+			cloak_mat.albedo_color = Color(0.32, 0.14, 0.42)
+			cloak_mat.emission = Color(0.55, 0.18, 0.85)
+
+
+func apply_status(status_name: String) -> void:
+	if status_name == "burning":
+		burn_timer = 5.5
+		if burn_tick_timer <= 0.0:
+			burn_tick_timer = 0.8
+	elif status_name == "chilled":
+		chill_timer = 6.5
+
+
+func receive_damage(damage: float, poise_dmg: float, _elem: String, is_heavy: bool, status_apply: String, _attacker: Node3D) -> void:
+	if state == AIState.DEAD:
+		return
+	var total: float = damage * (1.75 if state == AIState.STAGGERED else 1.0)
+	var col: Color = Color(1.0, 0.84, 0.22) if state == AIState.STAGGERED else Color(0.96, 0.92, 0.84)
+	if is_heavy and chill_timer > 0.0:
+		chill_timer = 0.0
+		total += 32.0
+		poise_dmg += 24.0
+		col = Color(0.42, 0.92, 1.0)
+		SaveManager.record_synergy("Frost Shatter")
+		SoundManager.play("synergy_boom")
+		GameEvents.synergy_triggered.emit("Frost Shatter", 32.0)
+	if status_apply != "":
+		apply_status(status_apply)
+	flash_timer = 0.12
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.6, 0.0), Color(0.86, 0.46, 1.0), 10, 4.8)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.6, 0.0), "%.0f" % total, col, 40)
+	_apply_hp_loss(total)
+	_add_posture(poise_dmg)
+	emit_target_hud()
+
+
+func receive_rune_hit(rune: RuneData, status_apply: String, _attacker: Node3D) -> void:
+	if state == AIState.DEAD or rune == null:
+		return
+	var total: float = rune.power
+	var poise_dmg: float = rune.poise_damage
+	var col: Color = rune.rune_color
+	var has_s: bool = (rune.synergy_trigger_status == "burning" and burn_timer > 0.0) or (rune.synergy_trigger_status == "chilled" and chill_timer > 0.0)
+	if has_s:
+		if rune.synergy_trigger_status == "burning":
+			burn_timer = 0.0
+		else:
+			chill_timer = 0.0
+		total += rune.synergy_bonus_damage
+		poise_dmg += 28.0
+		col = Color(0.48, 0.96, 1.0)
+		SaveManager.record_synergy(rune.synergy_name)
+		SoundManager.play("synergy_boom")
+		GameEvents.synergy_triggered.emit(rune.synergy_name, rune.synergy_bonus_damage)
+	elif status_apply != "":
+		apply_status(status_apply)
+	flash_timer = 0.12
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.7, 0.0), "%.0f" % total, col, 44)
+	_apply_hp_loss(total)
+	_add_posture(poise_dmg)
+	emit_target_hud()
+
+
+func _add_posture(amount: float) -> void:
+	if state == AIState.STAGGERED or state == AIState.DEAD:
+		return
+	posture = minf(max_posture, posture + amount)
+	if posture >= max_posture:
+		state = AIState.STAGGERED
+		state_timer = 2.5
+		GameEvents.toast_message.emit("WRAITH STAGGERED!", Color(1.0, 0.85, 0.25))
+
+
+func _apply_hp_loss(amount: float) -> void:
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		state = AIState.DEAD
+		GameEvents.enemy_target_cleared.emit()
+		SaveManager.add_material("shroud_essence", 1)
+		SaveManager.add_material("frostmoss", 1)
+		SoundManager.play("discovery_chime")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.5, 0.0), Color(0.84, 0.42, 1.0), 20, 6.2)
+		var is_new: bool = SaveManager.unlock_bestiary_entry(bestiary_id)
+		if is_new:
+			GameEvents.discovery_unlocked.emit("Bestiary: %s" % enemy_name, "Parry orbs back! (+1 Essence, +1 Frostmoss)")
+		else:
+			GameEvents.toast_message.emit("Wraith banished (+1 Essence, +1 Frostmoss)", Color(0.95, 0.85, 0.35))
+		queue_free()
+
+
+func emit_target_hud() -> void:
+	if state == AIState.DEAD:
+		return
+	var tags: Array[String] = []
+	if state == AIState.STAGGERED:
+		tags.append("STAGGERED")
+	if burn_timer > 0.0:
+		tags.append("BURNING")
+	if chill_timer > 0.0:
+		tags.append("CHILLED")
+	GameEvents.enemy_targeted.emit(enemy_name, hp, max_hp, posture, max_posture, " · ".join(tags))

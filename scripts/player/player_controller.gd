@@ -1,7 +1,8 @@
 class_name PlayerController
 extends CharacterBody3D
-## Classless action-RPG player controller: Souls melee, Witcher prep & runes,
-## Enshrouded glider & modular snap-building, and shared Touch/Gamepad/PC input.
+## Classless action-RPG player controller: Souls melee + weapon ribbon trail,
+## Witcher oils/alchemy/runes, Enshrouded glider & 6-piece snap-building,
+## camera shake, lock-on diamond, and shared Touch/Gamepad/PC input.
 
 enum State {
 	LOCOMOTION,
@@ -25,10 +26,21 @@ const ALL_RUNES: Array[String] = [
 	"res://resources/runes/frost_ward.tres",
 	"res://resources/runes/gale_step.tres"
 ]
-const BUILD_TYPES: Array[String] = ["floor", "wall", "brazier"]
+const BUILD_TYPES: Array[String] = [
+	"floor", "wall", "roof", "brazier", "alchemy_table", "forge_anvil"
+]
+const BUILD_COSTS: Dictionary = {
+	"floor": {"wood": 2},
+	"wall": {"wood": 2, "stone": 1},
+	"roof": {"wood": 2},
+	"brazier": {"stone": 2},
+	"alchemy_table": {"wood": 3, "stone": 2},
+	"forge_anvil": {"stone": 4, "shroud_essence": 1}
+}
+const FORGE_UPGRADE_COST: Dictionary = {"stone": 2, "shroud_essence": 1}
 
 @export var move_speed: float = 6.2
-@export var dodge_speed: float = 12.5
+@export var dodge_speed: float = 12.8
 @export var jump_velocity: float = 7.4
 @export var gravity: float = 20.0
 @export var camera_sensitivity: float = 0.0055
@@ -55,6 +67,7 @@ var invulnerable_timer: float = 0.0
 var parry_window_timer: float = 0.0
 var rune_cooldown_timer: float = 0.0
 var stamina_regen_delay: float = 0.0
+var anim_time: float = 0.0
 
 # Combat tracking
 var combo_step: int = 0
@@ -81,6 +94,7 @@ var cam_yaw: float = 0.0
 var cam_pitch: float = -0.32
 var locked_target: Node3D = null
 var mouse_captured: bool = false
+var shake_trauma: float = 0.0
 
 # Build mode
 var build_mode: bool = false
@@ -100,14 +114,19 @@ var stats_emit_timer: float = 0.0
 @onready var camera: Camera3D = $CameraPivot/SpringArm3D/Camera3D
 
 var visual_root: Node3D = null
+var fallback_rig: Node3D = null
 var body_mesh: MeshInstance3D = null
 var cloak_mesh: MeshInstance3D = null
 var weapon_pivot: Node3D = null
 var blade_mesh: MeshInstance3D = null
 var blade_mat: StandardMaterial3D = null
+var blade_base_marker: Node3D = null
+var blade_tip_marker: Node3D = null
+var ribbon_trail: WeaponRibbonTrail = null
 var glider_mesh: Node3D = null
 var ward_mesh: MeshInstance3D = null
 var parry_mesh: MeshInstance3D = null
+var lock_reticle: MeshInstance3D = null
 var hitbox_area: Area3D = null
 var hitbox_shape: CollisionShape3D = null
 var build_ghost: MeshInstance3D = null
@@ -124,9 +143,15 @@ func _ready() -> void:
 	_build_visuals()
 	_build_hitbox()
 	_build_ghost_preview()
+	_build_lock_reticle()
 	_apply_weapon_visuals()
-	call_deferred("_emit_loadout")
+	call_deferred("_emit_initial_hud")
+
+
+func _emit_initial_hud() -> void:
+	_emit_loadout()
 	_emit_stats()
+	GameEvents.materials_changed.emit(SaveManager.get_all_materials())
 
 
 func _load_catalogs() -> void:
@@ -173,7 +198,10 @@ func _build_visuals() -> void:
 	visual_root.name = "VisualRoot"
 	add_child(visual_root)
 
-	# Stylized Warcraft/LOTR Ranger-Warden silhouette
+	fallback_rig = Node3D.new()
+	fallback_rig.name = "ProceduralRig"
+	visual_root.add_child(fallback_rig)
+
 	var armor_mat: StandardMaterial3D = _make_mat(Color(0.24, 0.34, 0.44), 0.55)
 	var cloak_mat: StandardMaterial3D = _make_mat(Color(0.16, 0.28, 0.22), 0.85)
 	var gold_mat: StandardMaterial3D = _make_mat(Color(0.84, 0.67, 0.26), 0.35, 0.65)
@@ -187,7 +215,7 @@ func _build_visuals() -> void:
 	body_mesh.mesh = torso
 	body_mesh.material_override = armor_mat
 	body_mesh.position = Vector3(0.0, 0.92, 0.0)
-	visual_root.add_child(body_mesh)
+	fallback_rig.add_child(body_mesh)
 
 	# Chunky shoulder pauldrons
 	for side in [-1.0, 1.0]:
@@ -197,7 +225,7 @@ func _build_visuals() -> void:
 		pauldron.mesh = pbox
 		pauldron.material_override = gold_mat
 		pauldron.position = Vector3(side * 0.42, 1.28, 0.0)
-		visual_root.add_child(pauldron)
+		fallback_rig.add_child(pauldron)
 
 	# Head & hood
 	var head: MeshInstance3D = MeshInstance3D.new()
@@ -207,7 +235,7 @@ func _build_visuals() -> void:
 	head.mesh = hmesh
 	head.material_override = skin_mat
 	head.position = Vector3(0.0, 1.68, 0.0)
-	visual_root.add_child(head)
+	fallback_rig.add_child(head)
 
 	var helm: MeshInstance3D = MeshInstance3D.new()
 	var helm_box: BoxMesh = BoxMesh.new()
@@ -215,9 +243,9 @@ func _build_visuals() -> void:
 	helm.mesh = helm_box
 	helm.material_override = cloak_mat
 	helm.position = Vector3(0.0, 1.8, 0.04)
-	visual_root.add_child(helm)
+	fallback_rig.add_child(helm)
 
-	# Cloak cape (faces +Z back since Godot forward is -Z)
+	# Cloak cape
 	cloak_mesh = MeshInstance3D.new()
 	var cbox: BoxMesh = BoxMesh.new()
 	cbox.size = Vector3(0.76, 1.15, 0.12)
@@ -225,9 +253,12 @@ func _build_visuals() -> void:
 	cloak_mesh.material_override = cloak_mat
 	cloak_mesh.position = Vector3(0.0, 0.92, 0.36)
 	cloak_mesh.rotation_degrees = Vector3(10.0, 0.0, 0.0)
-	visual_root.add_child(cloak_mesh)
+	fallback_rig.add_child(cloak_mesh)
 
-	# Weapon pivot on right hand
+	# Optional drop-in CC0 KayKit/Quaternius .glb override
+	ModelLoader.try_attach_glb(visual_root, "res://assets/models/player.glb", fallback_rig)
+
+	# Weapon pivot on right hand (kept visible so weapon swaps & oil always show!)
 	weapon_pivot = Node3D.new()
 	weapon_pivot.position = Vector3(0.48, 1.08, -0.15)
 	visual_root.add_child(weapon_pivot)
@@ -248,6 +279,19 @@ func _build_visuals() -> void:
 	blade_mesh.material_override = blade_mat
 	blade_mesh.position = Vector3(0.0, 0.0, -0.98)
 	weapon_pivot.add_child(blade_mesh)
+
+	blade_base_marker = Node3D.new()
+	blade_base_marker.position = Vector3(0.0, 0.0, -0.3)
+	weapon_pivot.add_child(blade_base_marker)
+
+	blade_tip_marker = Node3D.new()
+	blade_tip_marker.position = Vector3(0.0, 0.0, -1.7)
+	weapon_pivot.add_child(blade_tip_marker)
+
+	ribbon_trail = WeaponRibbonTrail.new()
+	ribbon_trail.base_marker = blade_base_marker
+	ribbon_trail.tip_marker = blade_tip_marker
+	add_child(ribbon_trail)
 
 	# Enshrouded-style Glider Wings
 	glider_mesh = Node3D.new()
@@ -317,6 +361,21 @@ func _build_visuals() -> void:
 	visual_root.add_child(rune_flash_mesh)
 
 
+func _build_lock_reticle() -> void:
+	lock_reticle = MeshInstance3D.new()
+	lock_reticle.top_level = true
+	var diamond: BoxMesh = BoxMesh.new()
+	diamond.size = Vector3(0.32, 0.32, 0.32)
+	lock_reticle.mesh = diamond
+	var dmat: StandardMaterial3D = StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_color = Color(1.0, 0.86, 0.25)
+	dmat.no_depth_test = true
+	lock_reticle.material_override = dmat
+	lock_reticle.visible = false
+	add_child(lock_reticle)
+
+
 func _build_hitbox() -> void:
 	hitbox_area = Area3D.new()
 	hitbox_area.name = "WeaponHitbox"
@@ -352,6 +411,8 @@ func _apply_weapon_visuals() -> void:
 	bmesh.size = Vector3(equipped_weapon.blade_width, 0.07, equipped_weapon.blade_length)
 	blade_mesh.mesh = bmesh
 	blade_mesh.position = Vector3(0.0, 0.0, -0.25 - equipped_weapon.blade_length * 0.5)
+	if blade_tip_marker != null:
+		blade_tip_marker.position = Vector3(0.0, 0.0, -0.25 - equipped_weapon.blade_length)
 	_update_blade_material()
 
 	if hitbox_shape != null and hitbox_shape.shape is BoxShape3D:
@@ -368,9 +429,16 @@ func _update_blade_material() -> void:
 		blade_mat.emission_enabled = true
 		blade_mat.emission = Color(1.0, 0.36, 0.08)
 		blade_mat.emission_energy_multiplier = 2.0
+		if ribbon_trail != null:
+			ribbon_trail.set_trail_color(Color(1.0, 0.48, 0.12, 0.9))
 	else:
 		blade_mat.albedo_color = equipped_weapon.blade_color
 		blade_mat.emission_enabled = false
+		if ribbon_trail != null:
+			var c: Color = equipped_weapon.blade_color.lightened(0.25)
+			if equipped_weapon.element_tag == "shadow":
+				c = Color(0.68, 0.36, 1.0)
+			ribbon_trail.set_trail_color(Color(c.r, c.g, c.b, 0.78))
 
 
 func _make_mat(color: Color, roughness: float = 0.7, metallic: float = 0.0) -> StandardMaterial3D:
@@ -399,13 +467,19 @@ func add_camera_look(delta: Vector2) -> void:
 	cam_pitch = clampf(cam_pitch - delta.y, -1.05, 0.35)
 
 
+func add_camera_shake(amount: float) -> void:
+	shake_trauma = clampf(shake_trauma + amount, 0.0, 1.0)
+
+
 func _physics_process(delta: float) -> void:
+	anim_time += delta
 	if hitstop_timer > 0.0:
 		hitstop_timer -= delta
 		return
 
 	_update_timers(delta)
 	_update_camera(delta)
+	_update_procedural_anim(delta)
 	_handle_global_actions()
 
 	if build_mode:
@@ -413,6 +487,8 @@ func _physics_process(delta: float) -> void:
 
 	if state == State.DEAD:
 		velocity = Vector3.ZERO
+		if ribbon_trail != null:
+			ribbon_trail.emitting = false
 		if state_timer <= 0.0:
 			_respawn_at_hearth()
 		return
@@ -420,6 +496,9 @@ func _physics_process(delta: float) -> void:
 	_capture_input_buffer()
 	_process_state(delta)
 	move_and_slide()
+
+	if ribbon_trail != null:
+		ribbon_trail.emitting = (state == State.ATTACK and hitbox_active)
 
 	if hitbox_active:
 		_check_melee_hits()
@@ -429,6 +508,24 @@ func _physics_process(delta: float) -> void:
 	if stats_emit_timer <= 0.0:
 		stats_emit_timer = 0.08
 		_emit_stats()
+
+
+func _update_procedural_anim(delta: float) -> void:
+	if cloak_mesh != null:
+		var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+		var target_cloak_x: float = 0.16 + minf(0.45, horiz_speed * 0.06) + sin(anim_time * (8.0 if state == State.GLIDE else 4.2)) * (0.14 if horiz_speed > 0.5 else 0.03)
+		if state == State.GLIDE:
+			target_cloak_x = 0.92 + sin(anim_time * 10.0) * 0.08
+		cloak_mesh.rotation.x = lerpf(cloak_mesh.rotation.x, target_cloak_x, minf(1.0, delta * 10.0))
+
+	if fallback_rig != null and state == State.LOCOMOTION:
+		var horiz: float = Vector2(velocity.x, velocity.z).length()
+		var bob: float = sin(anim_time * 10.0) * 0.05 if horiz > 0.8 else sin(anim_time * 2.4) * 0.02
+		fallback_rig.position.y = lerpf(fallback_rig.position.y, bob, minf(1.0, delta * 10.0))
+		fallback_rig.rotation.x = lerpf(fallback_rig.rotation.x, -0.09 if horiz > 1.2 else 0.0, minf(1.0, delta * 8.0))
+	elif fallback_rig != null:
+		fallback_rig.position.y = lerpf(fallback_rig.position.y, 0.0, minf(1.0, delta * 10.0))
+		fallback_rig.rotation.x = lerpf(fallback_rig.rotation.x, 0.0, minf(1.0, delta * 10.0))
 
 
 func _update_timers(delta: float) -> void:
@@ -505,6 +602,30 @@ func _update_camera(delta: float) -> void:
 			if locked_target.has_method("emit_target_hud"):
 				locked_target.call("emit_target_hud")
 
+	if lock_reticle != null:
+		if locked_target != null and is_instance_valid(locked_target):
+			lock_reticle.visible = true
+			lock_reticle.global_position = locked_target.global_position + Vector3(0.0, 2.7 + sin(anim_time * 5.0) * 0.14, 0.0)
+			lock_reticle.rotation = Vector3(0.7, anim_time * 3.0, 0.7)
+		else:
+			lock_reticle.visible = false
+
+	# Dynamic camera zoom for lock-on & gliding
+	if spring_arm != null:
+		var target_len: float = 7.6 if (locked_target != null or state == State.GLIDE) else 6.2
+		spring_arm.spring_length = lerpf(spring_arm.spring_length, target_len, minf(1.0, delta * 4.5))
+
+	# Camera shake decay
+	if camera != null:
+		if shake_trauma > 0.0:
+			shake_trauma = maxf(0.0, shake_trauma - delta * 2.4)
+			var mag: float = shake_trauma * shake_trauma * 0.34
+			camera.h_offset = randf_range(-mag, mag)
+			camera.v_offset = randf_range(-mag, mag)
+		else:
+			camera.h_offset = 0.0
+			camera.v_offset = 0.0
+
 	if cam_pivot != null:
 		cam_pivot.rotation = Vector3(cam_pitch, cam_yaw, 0.0)
 
@@ -518,9 +639,16 @@ func _handle_global_actions() -> void:
 		if build_mode:
 			build_piece_index = (build_piece_index + 1) % BUILD_TYPES.size()
 			_update_ghost_mesh()
-			GameEvents.build_mode_changed.emit(true, BUILD_TYPES[build_piece_index].capitalize())
-		else:
-			build_rot_y += PI * 0.5
+			SoundManager.play("ui_click")
+			GameEvents.build_mode_changed.emit(true, _get_build_label(BUILD_TYPES[build_piece_index]))
+	if Input.is_action_just_pressed("rotate_build") and build_mode:
+		build_rot_y += PI * 0.5
+		SoundManager.play("ui_click")
+	if Input.is_action_just_pressed("dismantle_build") and build_mode:
+		_dismantle_nearest_piece()
+	if Input.is_action_just_pressed("toggle_codex"):
+		SoundManager.play("ui_click")
+		GameEvents.codex_toggle_requested.emit()
 	if Input.is_action_just_pressed("swap_weapon"):
 		swap_weapon()
 	if Input.is_action_just_pressed("swap_rune"):
@@ -628,13 +756,13 @@ func _state_locomotion(delta: float) -> void:
 		velocity.y -= gravity * delta
 		if Input.is_action_just_pressed("jump") and velocity.y < 1.5 and stamina > 8.0:
 			state = State.GLIDE
+			SoundManager.play("dodge_whoosh", 0.05, -6.0)
 			GameEvents.toast_message.emit("Glider open", Color(0.95, 0.8, 0.4))
 			return
 	else:
 		if Input.is_action_just_pressed("jump"):
 			velocity.y = jump_velocity
 
-	# Idle weapon pose reset
 	if weapon_pivot != null:
 		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3(0.0, 0.0, 0.0), minf(1.0, delta * 12.0))
 
@@ -688,9 +816,11 @@ func _start_attack(is_heavy: bool, dir: Vector3) -> void:
 	if is_heavy:
 		current_attack_duration = base_dur * 1.45
 		combo_step = 0
+		SoundManager.play("swing_heavy")
 	else:
 		current_attack_duration = base_dur
 		combo_step = (combo_step % max_combo) + 1
+		SoundManager.play("swing_light")
 	combo_reset_timer = 1.15
 	state_timer = current_attack_duration
 
@@ -715,7 +845,7 @@ func _state_attack(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, 0.0, minf(1.0, delta * 10.0))
 
 	var progress: float = 1.0 - clampf(state_timer / maxf(current_attack_duration, 0.01), 0.0, 1.0)
-	hitbox_active = progress >= 0.28 and progress <= 0.68
+	hitbox_active = progress >= 0.25 and progress <= 0.72
 
 	if weapon_pivot != null:
 		if current_attack_is_heavy:
@@ -726,7 +856,6 @@ func _state_attack(delta: float) -> void:
 			var yaw_ang: float = lerpf(1.2 * swing_dir, -1.35 * swing_dir, clampf((progress - 0.12) / 0.55, 0.0, 1.0))
 			weapon_pivot.rotation = Vector3(-0.15, yaw_ang, 0.0)
 
-	# Allow early combo cancel into dodge or next attack near end
 	if progress >= 0.8 and buffered_action != "":
 		var dir: Vector3 = _get_move_direction()
 		if _try_start_buffered_action(dir):
@@ -743,14 +872,25 @@ func _check_melee_hits() -> void:
 		return
 	var bodies: Array[Node3D] = hitbox_area.get_overlapping_bodies()
 	for body in bodies:
-		if body == self or not body.is_in_group("enemies") or hit_targets.has(body):
+		if body == self or hit_targets.has(body):
+			continue
+
+		# Whack-to-harvest resource nodes
+		if body.is_in_group("gatherables") and body.has_method("harvest"):
+			hit_targets.append(body)
+			body.call("harvest", self)
+			add_camera_shake(0.16)
+			continue
+
+		if not body.is_in_group("enemies"):
 			continue
 		if body.has_method("is_alive") and not bool(body.call("is_alive")):
 			continue
 		hit_targets.append(body)
 
 		var mastery_lvl: int = SaveManager.get_weapon_mastery_level(equipped_weapon.id)
-		var dmg: float = equipped_weapon.damage * (1.0 + (mastery_lvl - 1) * 0.08)
+		var upgrade_tier: int = SaveManager.get_weapon_upgrade(equipped_weapon.id)
+		var dmg: float = equipped_weapon.damage * (1.0 + (mastery_lvl - 1) * 0.08 + float(upgrade_tier) * 0.15)
 		var poise: float = equipped_weapon.poise_damage
 		if current_attack_is_heavy:
 			dmg *= 1.55
@@ -764,12 +904,16 @@ func _check_melee_hits() -> void:
 		if body.has_method("receive_damage"):
 			body.call("receive_damage", dmg, poise, elem, current_attack_is_heavy, status_to_apply, self)
 
+		SoundManager.play("hit_impact")
+		add_camera_shake(0.28 if current_attack_is_heavy else 0.15)
+
 		# Mastery XP progression
 		var old_lvl: int = mastery_lvl
 		SaveManager.add_weapon_mastery_xp(equipped_weapon.id, 18 if current_attack_is_heavy else 10)
 		var new_lvl: int = SaveManager.get_weapon_mastery_level(equipped_weapon.id)
 		if new_lvl > old_lvl:
 			SaveManager.save_character()
+			SoundManager.play("discovery_chime")
 			GameEvents.discovery_unlocked.emit(
 				"%s Mastery Lv.%d" % [equipped_weapon.display_name, new_lvl],
 				"Damage increased +8%"
@@ -784,6 +928,7 @@ func _start_dodge(dir: Vector3) -> void:
 	invulnerable_timer = 0.28
 	stamina = maxf(0.0, stamina - 18.0)
 	stamina_regen_delay = 0.4
+	SoundManager.play("dodge_whoosh")
 	var dodge_dir: Vector3 = dir
 	if dodge_dir.length_squared() < 0.001:
 		dodge_dir = -visual_root.global_transform.basis.z
@@ -813,6 +958,7 @@ func _start_parry() -> void:
 	stamina_regen_delay = 0.35
 	velocity.x = 0.0
 	velocity.z = 0.0
+	SoundManager.play("swing_light", 0.12, -8.0)
 
 
 func _state_parry(delta: float) -> void:
@@ -838,7 +984,6 @@ func _start_cast_rune(dir: Vector3) -> void:
 	elif dir.length_squared() > 0.001:
 		visual_root.rotation.y = atan2(-dir.x, -dir.z)
 
-	# Visual pulse
 	if rune_flash_mesh != null:
 		var rmat: StandardMaterial3D = rune_flash_mesh.material_override as StandardMaterial3D
 		if rmat != null:
@@ -846,12 +991,12 @@ func _start_cast_rune(dir: Vector3) -> void:
 			rmat.emission = equipped_rune.rune_color
 		rune_flash_timer = 0.28
 
-	# Effect execution
 	var effect: String = equipped_rune.effect_type
 	var range_dist: float = 5.6
 	if effect == "frost_ward":
 		frost_ward_charges = 1
 		range_dist = 4.6
+		SoundManager.play("rune_frost")
 		GameEvents.toast_message.emit("Frost Ward active", equipped_rune.rune_color)
 	elif effect == "gale_dash":
 		var dash_dir: Vector3 = -visual_root.global_transform.basis.z
@@ -859,6 +1004,12 @@ func _start_cast_rune(dir: Vector3) -> void:
 		velocity.z = dash_dir.z * 13.5
 		invulnerable_timer = 0.22
 		range_dist = 5.0
+		SoundManager.play("rune_wind")
+	else:
+		SoundManager.play("rune_fire")
+
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), equipped_rune.rune_color, 16, 6.2)
+	add_camera_shake(0.22)
 
 	var enemies: Array[Node] = get_tree().get_nodes_in_group("enemies")
 	for node in enemies:
@@ -898,7 +1049,7 @@ func _state_staggered(delta: float) -> void:
 
 func _state_glide(delta: float) -> void:
 	var dir: Vector3 = _get_move_direction()
-	var glide_speed: float = 8.4
+	var glide_speed: float = 8.6
 	var forward_dir: Vector3 = dir
 	if forward_dir.length_squared() < 0.001:
 		forward_dir = -visual_root.global_transform.basis.z
@@ -915,7 +1066,17 @@ func _state_glide(delta: float) -> void:
 		state = State.LOCOMOTION
 
 
-func receive_attack(damage: float, _poise_damage: float, attacker: Node3D, _element_tag: String = "physical") -> void:
+func is_parry_active() -> bool:
+	return state == State.PARRY and parry_window_timer > 0.0
+
+
+func receive_attack(
+	damage: float,
+	_poise_damage: float,
+	attacker: Node3D,
+	_element_tag: String = "physical",
+	is_unblockable: bool = false
+) -> void:
 	if state == State.DEAD:
 		return
 
@@ -923,16 +1084,24 @@ func receive_attack(damage: float, _poise_damage: float, attacker: Node3D, _elem
 		GameEvents.toast_message.emit("DODGED!", Color(0.5, 0.92, 0.6))
 		return
 
-	if state == State.PARRY and parry_window_timer > 0.0:
-		parry_window_timer = 0.0
-		hitstop_timer = 0.06
-		GameEvents.toast_message.emit("PERFECT PARRY!", Color(1.0, 0.85, 0.28))
-		if attacker != null and attacker.has_method("on_parried"):
-			attacker.call("on_parried", 65.0)
-		return
+	if is_parry_active():
+		if is_unblockable:
+			GameEvents.toast_message.emit("UNBLOCKABLE! Dodge red slams!", Color(1.0, 0.28, 0.24))
+		else:
+			parry_window_timer = 0.0
+			hitstop_timer = 0.06
+			add_camera_shake(0.42)
+			SoundManager.play("parry_clang", 0.04, -2.0)
+			VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, -0.5), Color(1.0, 0.88, 0.28), 20, 7.5)
+			GameEvents.toast_message.emit("PERFECT PARRY!", Color(1.0, 0.85, 0.28))
+			if attacker != null and attacker.has_method("on_parried"):
+				attacker.call("on_parried", 65.0)
+			return
 
 	if frost_ward_charges > 0:
 		frost_ward_charges -= 1
+		SoundManager.play("rune_frost")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.35, 0.84, 1.0), 16, 5.5)
 		GameEvents.toast_message.emit("Frost Ward absorbed hit!", Color(0.35, 0.82, 1.0))
 		if attacker != null and attacker.has_method("apply_status"):
 			attacker.call("apply_status", "chilled")
@@ -942,6 +1111,11 @@ func receive_attack(damage: float, _poise_damage: float, attacker: Node3D, _elem
 	state = State.STAGGERED
 	state_timer = 0.26
 	hitstop_timer = 0.03
+	add_camera_shake(0.4)
+	SoundManager.play("player_hurt")
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.95, 0.22, 0.2), 10, 4.5)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 1.9, 0.0), "-%.0f" % damage, Color(1.0, 0.3, 0.26), 46)
+
 	if attacker != null:
 		var push: Vector3 = global_position - attacker.global_position
 		push.y = 0.0
@@ -969,9 +1143,10 @@ func _respawn_at_hearth() -> void:
 	hp = max_hp
 	stamina = max_stamina
 	focus = max_focus
-	flasks = max_flasks
-	oils = max_oils
+	flasks = maxi(flasks, 1)
+	oils = maxi(oils, 1)
 	state = State.LOCOMOTION
+	SoundManager.play("heal_chime")
 	_emit_loadout()
 	_emit_stats()
 	GameEvents.toast_message.emit("Awakened at the Hearth", Color(1.0, 0.72, 0.3))
@@ -986,54 +1161,106 @@ func rest_at_hearth(comfort_level: int) -> void:
 	hp = max_hp
 	stamina = max_stamina
 	focus = max_focus
-	flasks = max_flasks
-	oils = max_oils
+	if comfort_level >= 3:
+		flasks = max_flasks
+		oils = max_oils
+	else:
+		flasks = maxi(flasks, 1)
+		oils = maxi(oils, 1)
 	rested_timer = 60.0 + float(comfort_level) * 30.0
 	respawn_position = global_position + Vector3(0.0, 0.4, 0.0)
 	SaveManager.save_character()
 	SaveManager.save_world()
+	SoundManager.play("heal_chime")
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(1.0, 0.76, 0.28), 14, 4.0)
 	GameEvents.comfort_changed.emit(comfort_level, rested_timer)
 	_emit_loadout()
 	_emit_stats()
-	GameEvents.toast_message.emit("Rested! Comfort Lv.%d (+Stamina/Speed)" % comfort_level, Color(1.0, 0.78, 0.32))
+	var refill_note: String = "Full Refill" if comfort_level >= 3 else "Comfort 3+ for full refill"
+	GameEvents.toast_message.emit("Rested! Comfort Lv.%d · %s" % [comfort_level, refill_note], Color(1.0, 0.78, 0.32))
+
+
+func brew_at_alchemy_table() -> void:
+	var brewed: Array[String] = []
+	if oils < max_oils and SaveManager.consume_materials({"emberbloom": 1}):
+		oils += 1
+		brewed.append("+1 Flame Oil")
+	if flasks < max_flasks and SaveManager.consume_materials({"frostmoss": 1}):
+		flasks += 1
+		brewed.append("+1 Hearth Flask")
+	if brewed.is_empty():
+		if oils >= max_oils and flasks >= max_flasks:
+			GameEvents.toast_message.emit("Flasks & Oils already full!", Color(0.75, 0.9, 0.75))
+		else:
+			GameEvents.toast_message.emit("Need Emberbloom (oil) or Frostmoss (flask)", Color(0.95, 0.65, 0.35))
+		return
+	SoundManager.play("heal_chime")
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.1, 0.0), Color(0.45, 0.95, 0.68), 14, 4.5)
+	_emit_loadout()
+	GameEvents.toast_message.emit("Brewed %s!" % " & ".join(brewed), Color(0.45, 0.95, 0.68))
+
+
+func upgrade_at_forge() -> void:
+	if equipped_weapon == null:
+		return
+	var current_tier: int = SaveManager.get_weapon_upgrade(equipped_weapon.id)
+	if current_tier >= 5:
+		GameEvents.toast_message.emit("%s is already maxed (+5)!" % equipped_weapon.display_name, Color(1.0, 0.85, 0.35))
+		return
+	if not SaveManager.consume_materials(FORGE_UPGRADE_COST):
+		GameEvents.toast_message.emit("Need 2 Stone & 1 Shroud Essence to forge", Color(0.95, 0.62, 0.32))
+		return
+	var new_tier: int = SaveManager.upgrade_weapon(equipped_weapon.id)
+	SoundManager.play("parry_clang", 0.04, -2.0)
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), Color(1.0, 0.78, 0.25), 22, 6.5)
+	_emit_loadout()
+	GameEvents.discovery_unlocked.emit(
+		"Forged: %s +%d!" % [equipped_weapon.display_name, new_tier],
+		"Base damage increased +15%%"
+	)
 
 
 func _try_use_potion() -> void:
 	if state == State.DEAD:
 		return
 	if flasks <= 0:
-		GameEvents.toast_message.emit("No Hearth Flasks left", Color(0.85, 0.5, 0.4))
+		GameEvents.toast_message.emit("No Hearth Flasks — brew at Alchemy Table or rest", Color(0.85, 0.5, 0.4))
 		return
 	if hp >= max_hp:
 		GameEvents.toast_message.emit("HP already full", Color(0.75, 0.85, 0.75))
 		return
 	flasks -= 1
-	hp = minf(max_hp, hp + 50.0)
+	hp = minf(max_hp, hp + 52.0)
+	SoundManager.play("heal_chime")
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.0, 0.0), Color(0.35, 0.96, 0.52), 14, 4.2)
 	_emit_loadout()
 	_emit_stats()
-	GameEvents.toast_message.emit("Drank Hearth Flask (+50 HP)", Color(0.35, 0.92, 0.5))
+	GameEvents.toast_message.emit("Drank Hearth Flask (+52 HP)", Color(0.35, 0.92, 0.5))
 
 
 func _try_apply_oil() -> void:
 	if state == State.DEAD:
 		return
 	if oils <= 0:
-		GameEvents.toast_message.emit("No Flame Oil left", Color(0.85, 0.5, 0.4))
+		GameEvents.toast_message.emit("No Flame Oil — brew at Alchemy Table or rest", Color(0.85, 0.5, 0.4))
 		return
 	oils -= 1
 	oil_timer = 45.0
 	_update_blade_material()
+	SoundManager.play("oil_coat")
+	VfxManager.spawn_sparks(global_position + Vector3(0.4, 1.1, -0.8), Color(1.0, 0.48, 0.14), 14, 4.0)
 	_emit_loadout()
 	GameEvents.toast_message.emit("Blade coated in Flame Oil (45s)", Color(1.0, 0.5, 0.16))
 
 
 func _toggle_lock_on() -> void:
+	SoundManager.play("ui_click")
 	if locked_target != null:
 		locked_target = null
 		GameEvents.enemy_target_cleared.emit()
 		return
 	var best: Node3D = null
-	var best_dist: float = 24.0
+	var best_dist: float = 26.0
 	for node in get_tree().get_nodes_in_group("enemies"):
 		if not (node is Node3D):
 			continue
@@ -1062,8 +1289,11 @@ func discover_weapon(res: WeaponData) -> void:
 	_apply_weapon_visuals()
 	_emit_loadout()
 	if is_new:
+		SoundManager.play("discovery_chime")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), res.blade_color.lightened(0.25), 22, 6.0)
 		GameEvents.discovery_unlocked.emit("Discovered: %s" % res.display_name, res.description)
 	else:
+		SoundManager.play("ui_click")
 		GameEvents.toast_message.emit("Equipped %s" % res.display_name, Color(0.95, 0.85, 0.45))
 
 
@@ -1076,8 +1306,11 @@ func discover_rune(res: RuneData) -> void:
 	SaveManager.save_character()
 	_emit_loadout()
 	if is_new:
+		SoundManager.play("discovery_chime")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.2, 0.0), res.rune_color, 22, 6.0)
 		GameEvents.discovery_unlocked.emit("Rune Learned: %s" % res.display_name, res.description)
 	else:
+		SoundManager.play("ui_click")
 		GameEvents.toast_message.emit("Attuned %s" % res.display_name, res.rune_color)
 
 
@@ -1092,6 +1325,7 @@ func swap_weapon() -> void:
 	SaveManager.save_character()
 	_apply_weapon_visuals()
 	_emit_loadout()
+	SoundManager.play("ui_click")
 	GameEvents.toast_message.emit("Equipped %s" % equipped_weapon.display_name, Color(0.95, 0.85, 0.5))
 
 
@@ -1105,10 +1339,11 @@ func swap_rune() -> void:
 	SaveManager.character_data["equipped_rune"] = equipped_rune.id
 	SaveManager.save_character()
 	_emit_loadout()
+	SoundManager.play("ui_click")
 	GameEvents.toast_message.emit("Attuned %s" % equipped_rune.display_name, equipped_rune.rune_color)
 
 
-# --- Enshrouded Modular Building ---
+# --- Enshrouded Modular Building (6 pieces + costs + rotate + dismantle) ---
 
 func set_hearth_ref(hearth: Node3D) -> void:
 	hearth_ref = hearth
@@ -1123,16 +1358,28 @@ func _is_in_hearth_radius() -> bool:
 	return global_position.distance_to(hearth_ref.global_position) <= radius
 
 
+func _get_build_label(btype: String) -> String:
+	var pretty: String = btype.replace("_", " ").capitalize()
+	var cost: Dictionary = BUILD_COSTS.get(btype, {}) as Dictionary
+	var parts: Array[String] = []
+	for k in cost.keys():
+		parts.append("%d %s" % [int(cost[k]), str(k).replace("_", " ").capitalize()])
+	if parts.is_empty():
+		return pretty
+	return "%s (%s)" % [pretty, ", ".join(parts)]
+
+
 func _toggle_build_mode() -> void:
 	if not build_mode and not _is_in_hearth_radius():
 		GameEvents.toast_message.emit("Return to Hearth ridge to build (14m)", Color(0.95, 0.65, 0.3))
 		return
 	build_mode = not build_mode
+	SoundManager.play("ui_click")
 	if build_ghost != null:
 		build_ghost.visible = build_mode
 	if build_mode:
 		_update_ghost_mesh()
-	GameEvents.build_mode_changed.emit(build_mode, BUILD_TYPES[build_piece_index].capitalize())
+	GameEvents.build_mode_changed.emit(build_mode, _get_build_label(BUILD_TYPES[build_piece_index]))
 
 
 func _update_ghost_mesh() -> void:
@@ -1144,8 +1391,14 @@ func _update_ghost_mesh() -> void:
 		box.size = Vector3(2.0, 0.25, 2.0)
 	elif btype == "wall":
 		box.size = Vector3(2.0, 2.4, 0.28)
-	else:
+	elif btype == "roof":
+		box.size = Vector3(2.2, 0.25, 2.2)
+	elif btype == "brazier":
 		box.size = Vector3(0.7, 1.3, 0.7)
+	elif btype == "alchemy_table":
+		box.size = Vector3(1.6, 1.1, 0.9)
+	elif btype == "forge_anvil":
+		box.size = Vector3(1.2, 1.05, 0.9)
 	build_ghost.mesh = box
 
 
@@ -1161,8 +1414,12 @@ func _get_build_snap_position() -> Vector3:
 	var y_off: float = 0.12
 	if btype == "wall":
 		y_off = 1.2
+	elif btype == "roof":
+		y_off = 2.52
 	elif btype == "brazier":
 		y_off = 0.65
+	elif btype == "alchemy_table" or btype == "forge_anvil":
+		y_off = 0.55
 	var base_y: float = hearth_ref.global_position.y if hearth_ref != null else global_position.y
 	return Vector3(snappedf(raw.x, 2.0), base_y + y_off, snappedf(raw.z, 2.0))
 
@@ -1179,6 +1436,12 @@ func _update_build_ghost() -> void:
 	build_ghost.visible = true
 	build_ghost.global_position = _get_build_snap_position()
 	build_ghost.rotation = Vector3(0.0, build_rot_y, 0.0)
+	var btype: String = BUILD_TYPES[build_piece_index]
+	var can_afford: bool = SaveManager.has_materials(BUILD_COSTS.get(btype, {}) as Dictionary)
+	if build_ghost_mat != null:
+		var c: Color = Color(0.35, 0.95, 0.55, 0.48) if can_afford else Color(0.95, 0.25, 0.22, 0.48)
+		build_ghost_mat.albedo_color = c
+		build_ghost_mat.emission = Color(c.r, c.g, c.b)
 
 
 func _place_build_piece() -> void:
@@ -1187,6 +1450,10 @@ func _place_build_piece() -> void:
 	if not _is_in_hearth_radius():
 		return
 	var btype: String = BUILD_TYPES[build_piece_index]
+	var cost: Dictionary = BUILD_COSTS.get(btype, {}) as Dictionary
+	if not SaveManager.consume_materials(cost):
+		GameEvents.toast_message.emit("Not enough materials for %s!" % _get_build_label(btype), Color(0.95, 0.45, 0.3))
+		return
 	var pos: Vector3 = _get_build_snap_position()
 	var piece: Node3D = BUILD_PIECE_SCENE.instantiate() as Node3D
 	piece.set("piece_type", btype)
@@ -1194,9 +1461,44 @@ func _place_build_piece() -> void:
 	piece.global_position = pos
 	piece.rotation = Vector3(0.0, build_rot_y, 0.0)
 	SaveManager.record_build_piece(btype, pos, build_rot_y)
+	SoundManager.play("build_place")
+	VfxManager.spawn_sparks(pos, Color(0.95, 0.82, 0.45), 10, 4.0)
 	if hearth_ref != null and hearth_ref.has_method("recalculate_comfort"):
 		hearth_ref.call("recalculate_comfort")
-	GameEvents.toast_message.emit("Placed %s!" % btype.capitalize(), Color(0.45, 0.95, 0.58))
+	GameEvents.toast_message.emit("Placed %s!" % btype.replace("_", " ").capitalize(), Color(0.45, 0.95, 0.58))
+
+
+func _dismantle_nearest_piece() -> void:
+	if not NetworkManager.is_authority_or_solo():
+		return
+	var best: Node3D = null
+	var best_dist: float = 4.2
+	for node in get_tree().get_nodes_in_group("build_pieces"):
+		if not (node is Node3D):
+			continue
+		var p: Node3D = node as Node3D
+		var d: float = global_position.distance_to(p.global_position)
+		if d < best_dist:
+			best_dist = d
+			best = p
+	if best == null:
+		GameEvents.toast_message.emit("Move closer to a placed piece to dismantle", Color(0.85, 0.72, 0.4))
+		return
+	var btype: String = str(best.get("piece_type"))
+	var refund: Dictionary = BUILD_COSTS.get(btype, {}) as Dictionary
+	for k in refund.keys():
+		SaveManager.add_material(str(k), int(refund[k]))
+	SaveManager.remove_build_piece_near(best.global_position, 1.5)
+	VfxManager.spawn_sparks(best.global_position, Color(0.85, 0.65, 0.4), 10, 4.2)
+	SoundManager.play("gather_hit")
+	best.queue_free()
+	call_deferred("_recalc_hearth_deferred")
+	GameEvents.toast_message.emit("Dismantled %s (refunded)" % btype.replace("_", " ").capitalize(), Color(0.95, 0.82, 0.42))
+
+
+func _recalc_hearth_deferred() -> void:
+	if hearth_ref != null and hearth_ref.has_method("recalculate_comfort"):
+		hearth_ref.call("recalculate_comfort")
 
 
 # --- Interactables ---
@@ -1233,7 +1535,7 @@ func _get_closest_interactable() -> Node:
 func _update_prompts() -> void:
 	var text: String = ""
 	if build_mode:
-		text = "Build: %s (ATK/USE to Place, R Cycle)" % BUILD_TYPES[build_piece_index].capitalize()
+		text = "Build: %s (ATK/USE Place · R Cycle · T Rot · X Del)" % _get_build_label(BUILD_TYPES[build_piece_index])
 	else:
 		var best: Node = _get_closest_interactable()
 		if best != null and best.has_method("get_prompt"):
@@ -1259,6 +1561,9 @@ func _emit_stats() -> void:
 
 
 func _emit_loadout() -> void:
-	var w_name: String = equipped_weapon.display_name if equipped_weapon != null else "None"
+	var w_name: String = "None"
+	if equipped_weapon != null:
+		var tier: int = SaveManager.get_weapon_upgrade(equipped_weapon.id)
+		w_name = equipped_weapon.display_name + (" +%d" % tier if tier > 0 else "")
 	var r_name: String = equipped_rune.display_name if equipped_rune != null else "None"
 	GameEvents.loadout_changed.emit(w_name, r_name, oil_timer > 0.0, flasks, oils)

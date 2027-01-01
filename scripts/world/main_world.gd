@@ -1,8 +1,8 @@
 class_name MainWorld
 extends Node3D
-## Constructs the stylized three-tier vertical-slice arena (Sanctuary Ridge,
-## Ruin Overlook, Shroud Basin), sets up compatibility-safe twilight lighting,
-## restores saved building pieces, and connects the Hearth, Shroud, and Boss.
+## Stylized three-tier vertical-slice arena (Sanctuary Ridge, Ruin Overlook, Shroud Basin)
+## with MultiMesh grass tufts, stone stepping path, cliff archway, Shadow Anchor Obelisk,
+## ambient Shroud motes, compatibility-safe twilight lighting, and save restoration.
 
 const BUILD_PIECE_SCENE: PackedScene = preload("res://scenes/world/build_piece.tscn")
 
@@ -12,14 +12,23 @@ const BUILD_PIECE_SCENE: PackedScene = preload("res://scenes/world/build_piece.t
 @onready var shroud_zone: ShroudZone = $ShroudZone
 @onready var sentinel: ShroudSentinel = $ShroudSentinel
 
+var obelisk_mat: StandardMaterial3D = null
+
 
 func _ready() -> void:
 	_setup_environment()
 	_build_terrain()
 	_build_scenery()
+	_build_grass_tufts()
+	_build_cliff_archway()
+	_build_shadow_obelisk()
+	_build_shroud_motes()
 	_connect_world_refs()
 	_restore_saved_buildings()
-	GameEvents.toast_message.emit("Welcome! Explore pedestals, build at Hearth, or glide into the Shroud.", Color(1.0, 0.82, 0.42))
+	GameEvents.shroud_cleared.connect(_on_shroud_cleared)
+	if shroud_zone != null and shroud_zone.is_cleared:
+		_on_shroud_cleared(shroud_zone.zone_id)
+	GameEvents.toast_message.emit("Explore shrines, gather mats, build stations, or glide into the Shroud!", Color(1.0, 0.82, 0.42))
 
 
 func _setup_environment() -> void:
@@ -40,7 +49,6 @@ func _setup_environment() -> void:
 	env.ambient_light_energy = 0.72
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 
-	# Compatibility-safe distance fog (never use volumetric_fog_enabled on Android)
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.78, 0.66, 0.56)
 	env.fog_density = 0.0045
@@ -55,24 +63,25 @@ func _build_terrain() -> void:
 	var basin_mat: StandardMaterial3D = _make_mat(Color(0.24, 0.25, 0.27), 0.94)
 	var wood_mat: StandardMaterial3D = _make_mat(Color(0.44, 0.31, 0.2), 0.9)
 
-	# 1. Sanctuary Ridge (top y = 6.0, z: 11..33, x: -17..17)
+	# 1. Sanctuary Ridge (top y = 6.0)
 	_add_block(Vector3(0.0, 3.0, 22.0), Vector3(34.0, 6.0, 22.0), grass_mat)
-	# Stone courtyard border around Hearth
 	_add_block(Vector3(0.0, 6.03, 22.0), Vector3(12.0, 0.08, 12.0), ruin_mat)
 
-	# 2. Ruin Overlook (top y = 3.0, z: -6..8, x: -14..14)
+	# Stone stepping path leading from Hearth toward cliff archway
+	for i in range(4):
+		_add_block(Vector3(0.0, 6.04, 15.2 - float(i) * 1.3), Vector3(2.4, 0.09, 0.85), ruin_mat)
+
+	# 2. Ruin Overlook (top y = 3.0)
 	_add_block(Vector3(0.0, 1.5, 1.0), Vector3(28.0, 3.0, 14.0), ruin_mat)
 
-	# 3. Shroud Basin (top y = 0.0, z: -64..20, x: -42..42)
+	# 3. Shroud Basin (top y = 0.0)
 	_add_block(Vector3(0.0, -1.0, -22.0), Vector3(84.0, 2.0, 84.0), basin_mat)
 
-	# West ramp connecting Sanctuary Ridge (y=6, z=11) down to Ruin Overlook (y=3, z=5)
+	# Ramps between tiers
 	_add_ramp(Vector3(-11.0, 6.0, 11.2), Vector3(-11.0, 3.0, 4.2), 3.6, wood_mat)
-
-	# East ramp connecting Ruin Overlook (y=3, z=-6) down to Shroud Basin (y=0, z=-13)
 	_add_ramp(Vector3(9.5, 3.0, -5.8), Vector3(9.5, 0.0, -12.8), 3.6, rock_mat)
 
-	# Outer valley boundary cliffs so players stay inside the vertical slice
+	# Outer valley boundary cliffs
 	_add_block(Vector3(0.0, 5.0, -56.0), Vector3(84.0, 12.0, 6.0), rock_mat)
 	_add_block(Vector3(-39.0, 5.0, -22.0), Vector3(6.0, 12.0, 84.0), rock_mat)
 	_add_block(Vector3(39.0, 5.0, -22.0), Vector3(6.0, 12.0, 84.0), rock_mat)
@@ -89,7 +98,6 @@ func _build_scenery() -> void:
 	crystal_mat.emission = Color(0.6, 0.22, 0.95)
 	crystal_mat.emission_energy_multiplier = 1.4
 
-	# Stylized Warcraft/LOTR pine trees along Sanctuary Ridge edges
 	var tree_positions: Array[Vector3] = [
 		Vector3(-14.0, 6.0, 29.0),
 		Vector3(-13.5, 6.0, 21.0),
@@ -102,7 +110,6 @@ func _build_scenery() -> void:
 	for tpos in tree_positions:
 		_add_pine_tree(tpos, trunk_mat, leaf_mat)
 
-	# Ruin pillars framing the boss arena
 	var pillar_positions: Array[Vector3] = [
 		Vector3(-12.0, 0.0, -16.0),
 		Vector3(12.0, 0.0, -16.0),
@@ -115,7 +122,6 @@ func _build_scenery() -> void:
 		var h: float = randf_range(4.2, 6.8)
 		_add_block(ppos + Vector3(0.0, h * 0.5, 0.0), Vector3(1.6, h, 1.6), pillar_mat)
 
-	# Subtle corrupted Shroud crystals around the basin
 	var shard_positions: Array[Vector3] = [
 		Vector3(-18.0, 0.0, -24.0),
 		Vector3(18.0, 0.0, -24.0),
@@ -123,6 +129,106 @@ func _build_scenery() -> void:
 	]
 	for spos in shard_positions:
 		_add_block(spos + Vector3(0.0, 1.8, 0.0), Vector3(0.9, 3.6, 0.9), crystal_mat)
+
+
+func _build_grass_tufts() -> void:
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = 160
+	var blade: BoxMesh = BoxMesh.new()
+	blade.size = Vector3(0.14, 0.48, 0.14)
+	var gmat: StandardMaterial3D = _make_mat(Color(0.34, 0.52, 0.24), 0.95)
+	blade.material = gmat
+	mm.mesh = blade
+
+	var placed: int = 0
+	var attempts: int = 0
+	while placed < 160 and attempts < 600:
+		attempts += 1
+		var x: float = randf_range(-15.5, 15.5)
+		var z: float = randf_range(12.2, 31.5)
+		# Keep Hearth stone courtyard clear
+		if absf(x) < 6.4 and z > 15.8 and z < 28.2:
+			continue
+		if absf(x) < 1.8 and z <= 16.0:
+			continue
+		var t: Transform3D = Transform3D(Basis.from_euler(Vector3(0.0, randf_range(0.0, TAU), randf_range(-0.12, 0.12))), Vector3(x, 6.22, z))
+		var s: float = randf_range(0.75, 1.35)
+		t = t.scaled_local(Vector3(s, s, s))
+		mm.set_instance_transform(placed, t)
+		placed += 1
+	mm.visible_instance_count = placed
+	mmi.multimesh = mm
+	add_child(mmi)
+
+
+func _build_cliff_archway() -> void:
+	var stone_mat: StandardMaterial3D = _make_mat(Color(0.46, 0.43, 0.38), 0.88)
+	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.albedo_color = Color(1.0, 0.62, 0.18)
+
+	# Dual columns + lintel framing the glide launch point at z = 11.4
+	for side in [-1.0, 1.0]:
+		_add_block(Vector3(side * 2.8, 8.2, 11.4), Vector3(1.1, 4.4, 1.1), stone_mat)
+		var fire: MeshInstance3D = MeshInstance3D.new()
+		var sph: SphereMesh = SphereMesh.new()
+		sph.radius = 0.28
+		sph.height = 0.52
+		fire.mesh = sph
+		fire.material_override = flame_mat
+		fire.position = Vector3(side * 2.8, 10.65, 11.4)
+		add_child(fire)
+	_add_block(Vector3(0.0, 10.6, 11.4), Vector3(7.0, 0.9, 1.3), stone_mat)
+
+
+func _build_shadow_obelisk() -> void:
+	obelisk_mat = StandardMaterial3D.new()
+	obelisk_mat.albedo_color = Color(0.28, 0.14, 0.38)
+	obelisk_mat.emission_enabled = true
+	obelisk_mat.emission = Color(0.62, 0.22, 0.95)
+	obelisk_mat.emission_energy_multiplier = 2.0
+
+	var ob: MeshInstance3D = MeshInstance3D.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
+	cyl.top_radius = 0.15
+	cyl.bottom_radius = 1.25
+	cyl.height = 8.5
+	ob.mesh = cyl
+	ob.material_override = obelisk_mat
+	ob.position = Vector3(0.0, 4.25, -38.0)
+	add_child(ob)
+
+
+func _on_shroud_cleared(_zone_id: String) -> void:
+	if obelisk_mat != null:
+		obelisk_mat.albedo_color = Color(0.95, 0.78, 0.32)
+		obelisk_mat.emission = Color(1.0, 0.82, 0.35)
+		obelisk_mat.emission_energy_multiplier = 2.4
+
+
+func _build_shroud_motes() -> void:
+	var p: CPUParticles3D = CPUParticles3D.new()
+	p.position = Vector3(0.0, 2.2, -24.0)
+	p.amount = 36
+	p.lifetime = 5.5
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(20.0, 2.0, 20.0)
+	p.direction = Vector3.UP
+	p.spread = 45.0
+	p.initial_velocity_min = 0.2
+	p.initial_velocity_max = 0.65
+	p.gravity = Vector3(0.0, 0.08, 0.0)
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.14, 0.14, 0.14)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.76, 0.42, 1.0, 0.72)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bm.material = mat
+	p.mesh = bm
+	add_child(p)
 
 
 func _add_block(center: Vector3, size: Vector3, mat: StandardMaterial3D) -> void:

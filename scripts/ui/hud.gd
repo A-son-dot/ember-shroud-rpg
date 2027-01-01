@@ -1,7 +1,7 @@
 class_name HUDController
 extends CanvasLayer
-## Dark-fantasy HUD displaying player stats, boss posture bar, Shroud timer,
-## loadout/comfort badges, discovery toasts, interact prompts, and Touch UI toggle.
+## Dark-fantasy HUD displaying player stats, satchel materials, boss posture/status,
+## Shroud timer, loadout/comfort badges, Codex overlay, discovery toasts, and Touch UI toggle.
 
 var ui_root: Control = null
 var hp_bar: ProgressBar = null
@@ -19,6 +19,7 @@ var boss_status_label: Label = null
 
 var loadout_label: Label = null
 var comfort_label: Label = null
+var satchel_label: Label = null
 var interact_label: Label = null
 var build_label: Label = null
 var toast_label: Label = null
@@ -26,6 +27,8 @@ var toast_timer: float = 0.0
 
 var touch_controls: TouchControls = null
 var touch_toggle_btn: TouchActionButton = null
+var codex_btn: TouchActionButton = null
+var codex_panel: CodexPanel = null
 var user_hid_touch_ui: bool = false
 
 
@@ -33,7 +36,6 @@ func _ready() -> void:
 	layer = 10
 	_build_hud()
 	_connect_signals()
-	# Auto-enable touch controls on phones/tablets
 	var is_touch: bool = (
 		DisplayServer.is_touchscreen_available()
 		or OS.has_feature("mobile")
@@ -44,21 +46,19 @@ func _ready() -> void:
 
 
 func _build_hud() -> void:
-	# Explicit full-rect Control root so child anchors always track viewport size
 	ui_root = Control.new()
 	ui_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(ui_root)
 
-	# Touch controls layer first so HUD buttons/panels sit cleanly above it
 	touch_controls = TouchControls.new()
 	ui_root.add_child(touch_controls)
 
 	# Top-left player vitals
 	var stats_box: VBoxContainer = VBoxContainer.new()
 	stats_box.position = Vector2(20, 18)
-	stats_box.custom_minimum_size = Vector2(260, 0)
-	stats_box.add_theme_constant_override("separation", 5)
+	stats_box.custom_minimum_size = Vector2(280, 0)
+	stats_box.add_theme_constant_override("separation", 4)
 	ui_root.add_child(stats_box)
 
 	hp_bar = _make_bar(Color(0.84, 0.2, 0.22), 18.0)
@@ -84,9 +84,17 @@ func _build_hud() -> void:
 	comfort_label.add_theme_constant_override("outline_size", 3)
 	stats_box.add_child(comfort_label)
 
-	# Shroud timer panel (shown inside Shroud)
+	satchel_label = Label.new()
+	satchel_label.text = "Wood:6 Stone:6 Ember:2 Frost:2 Ess:0"
+	satchel_label.add_theme_font_size_override("font_size", 11)
+	satchel_label.add_theme_color_override("font_color", Color(0.84, 0.88, 0.78))
+	satchel_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08))
+	satchel_label.add_theme_constant_override("outline_size", 3)
+	stats_box.add_child(satchel_label)
+
+	# Shroud timer panel
 	shroud_panel = PanelContainer.new()
-	shroud_panel.position = Vector2(20, 128)
+	shroud_panel.position = Vector2(20, 146)
 	shroud_panel.custom_minimum_size = Vector2(260, 0)
 	shroud_panel.visible = false
 	var sv: VBoxContainer = VBoxContainer.new()
@@ -100,7 +108,7 @@ func _build_hud() -> void:
 	shroud_panel.add_child(sv)
 	ui_root.add_child(shroud_panel)
 
-	# Top-center boss health & posture panel
+	# Top-center boss/enemy health & posture panel
 	boss_panel = PanelContainer.new()
 	boss_panel.anchor_left = 0.5
 	boss_panel.anchor_right = 0.5
@@ -126,7 +134,21 @@ func _build_hud() -> void:
 	boss_panel.add_child(bv)
 	ui_root.add_child(boss_panel)
 
-	# Top-right Touch UI toggle button (always clickable/tappable)
+	# Top-right Codex & Touch UI toggle buttons
+	codex_btn = TouchActionButton.new()
+	codex_btn.label_text = "Codex"
+	codex_btn.action_name = ""
+	codex_btn.accent_color = Color(0.48, 0.82, 1.0)
+	codex_btn.is_circle = false
+	codex_btn.anchor_left = 1.0
+	codex_btn.anchor_right = 1.0
+	codex_btn.offset_left = -194
+	codex_btn.offset_right = -116
+	codex_btn.offset_top = 18
+	codex_btn.offset_bottom = 52
+	codex_btn.tapped.connect(_toggle_codex)
+	ui_root.add_child(codex_btn)
+
 	touch_toggle_btn = TouchActionButton.new()
 	touch_toggle_btn.label_text = "Touch UI"
 	touch_toggle_btn.action_name = ""
@@ -141,12 +163,12 @@ func _build_hud() -> void:
 	touch_toggle_btn.tapped.connect(_toggle_touch_ui)
 	ui_root.add_child(touch_toggle_btn)
 
-	# Center toast banner (discoveries, synergies, parries)
+	# Center toast banner
 	toast_label = Label.new()
 	toast_label.anchor_left = 0.5
 	toast_label.anchor_right = 0.5
-	toast_label.offset_left = -300
-	toast_label.offset_right = 300
+	toast_label.offset_left = -320
+	toast_label.offset_right = 320
 	toast_label.offset_top = 112
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.add_theme_font_size_override("font_size", 18)
@@ -159,8 +181,8 @@ func _build_hud() -> void:
 	build_label = Label.new()
 	build_label.anchor_left = 0.5
 	build_label.anchor_right = 0.5
-	build_label.offset_left = -180
-	build_label.offset_right = 180
+	build_label.offset_left = -220
+	build_label.offset_right = 220
 	build_label.offset_top = 148
 	build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	build_label.add_theme_font_size_override("font_size", 14)
@@ -176,8 +198,8 @@ func _build_hud() -> void:
 	interact_label.anchor_right = 0.5
 	interact_label.anchor_top = 1.0
 	interact_label.anchor_bottom = 1.0
-	interact_label.offset_left = -260
-	interact_label.offset_right = 260
+	interact_label.offset_left = -280
+	interact_label.offset_right = 280
 	interact_label.offset_top = -152
 	interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	interact_label.add_theme_font_size_override("font_size", 15)
@@ -186,6 +208,10 @@ func _build_hud() -> void:
 	interact_label.add_theme_constant_override("outline_size", 4)
 	interact_label.visible = false
 	ui_root.add_child(interact_label)
+
+	# Codex modal overlay (last so it renders above everything)
+	codex_panel = CodexPanel.new()
+	ui_root.add_child(codex_panel)
 
 
 func _make_bar(fill_color: Color, height_px: float) -> ProgressBar:
@@ -222,6 +248,8 @@ func _connect_signals() -> void:
 	GameEvents.build_mode_changed.connect(_on_build_mode_changed)
 	GameEvents.interact_prompt_changed.connect(_on_interact_prompt_changed)
 	GameEvents.toast_message.connect(_on_toast_message)
+	GameEvents.materials_changed.connect(_on_materials_changed)
+	GameEvents.codex_toggle_requested.connect(_toggle_codex)
 
 
 func _input(event: InputEvent) -> void:
@@ -234,6 +262,15 @@ func _toggle_touch_ui() -> void:
 		return
 	touch_controls.visible = not touch_controls.visible
 	user_hid_touch_ui = not touch_controls.visible
+
+
+func _toggle_codex() -> void:
+	if codex_panel == null:
+		return
+	codex_panel.visible = not codex_panel.visible
+	if codex_panel.visible:
+		codex_panel.refresh()
+		SoundManager.play("ui_click")
 
 
 func _process(delta: float) -> void:
@@ -265,6 +302,20 @@ func _on_comfort_changed(level: int, rested_timer: float) -> void:
 		comfort_label.text = "Comfort Lv.%d · Rested %.0fs" % [level, rested_timer]
 	else:
 		comfort_label.text = "Comfort Lv.%d" % level
+
+
+func _on_materials_changed(mats: Dictionary) -> void:
+	if satchel_label == null:
+		return
+	satchel_label.text = "Wood:%d Stone:%d Ember:%d Frost:%d Ess:%d" % [
+		int(mats.get("wood", 0)),
+		int(mats.get("stone", 0)),
+		int(mats.get("emberbloom", 0)),
+		int(mats.get("frostmoss", 0)),
+		int(mats.get("shroud_essence", 0))
+	]
+	if codex_panel != null and codex_panel.visible:
+		codex_panel.refresh()
 
 
 func _on_shroud_state_changed(in_shroud: bool, time_left: float, max_time: float) -> void:

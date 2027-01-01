@@ -1,12 +1,17 @@
 class_name TouchControls
 extends Control
-## Multitouch overlay hosting TouchThumbstick, direct _input camera drag, and
-## Souls/Witcher/Build buttons anchored cleanly for phone and tablet screens.
+## Multitouch overlay hosting dynamic TouchThumbstick, direct _input camera drag,
+## and context-smart Souls/Witcher/Build buttons.
 
 var joystick: TouchThumbstick = null
 var cam_touch_index: int = -1
 var cam_last_pos: Vector2 = Vector2.ZERO
 var player_ref: PlayerController = null
+
+var use_btn: TouchActionButton = null
+var build_piece_btn: TouchActionButton = null
+var build_rot_btn: TouchActionButton = null
+var build_del_btn: TouchActionButton = null
 
 
 func _ready() -> void:
@@ -18,6 +23,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_joystick()
 	_build_action_buttons()
+	GameEvents.build_mode_changed.connect(_on_build_mode_changed)
+	GameEvents.interact_prompt_changed.connect(_on_interact_prompt_changed)
 	call_deferred("_find_player")
 
 
@@ -35,8 +42,6 @@ func _input(event: InputEvent) -> void:
 	if player_ref == null:
 		return
 
-	# Child buttons and TouchThumbstick receive _input before this parent node
-	# and mark their touches handled, so only unclaimed touches reach camera drag.
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event as InputEventScreenTouch
 		var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * st.position
@@ -59,13 +64,13 @@ func _input(event: InputEvent) -> void:
 func _build_joystick() -> void:
 	joystick = TouchThumbstick.new()
 	joystick.anchor_left = 0.0
-	joystick.anchor_right = 0.0
-	joystick.anchor_top = 1.0
+	joystick.anchor_right = 0.38
+	joystick.anchor_top = 0.35
 	joystick.anchor_bottom = 1.0
-	joystick.offset_left = 28.0
-	joystick.offset_right = 208.0
-	joystick.offset_top = -208.0
-	joystick.offset_bottom = -28.0
+	joystick.offset_left = 0.0
+	joystick.offset_right = 0.0
+	joystick.offset_top = 0.0
+	joystick.offset_bottom = 0.0
 	add_child(joystick)
 
 
@@ -80,15 +85,40 @@ func _build_action_buttons() -> void:
 
 	# Upper right utility cluster
 	_add_btn("LOCK", "lock_on", Color(0.92, 0.76, 0.32), Vector2(-108, -292), Vector2(76, 40), false)
-	_add_btn("USE", "interact", Color(0.42, 0.92, 0.62), Vector2(-194, -292), Vector2(76, 40), false)
+	use_btn = _add_btn("USE", "interact", Color(0.45, 0.62, 0.52), Vector2(-194, -292), Vector2(76, 40), false)
 
-	# Bottom-center utility rows (Enshrouded build + Witcher prep + classless swaps)
+	# Bottom-center utility rows (context-smart build tools appear only in build mode)
 	_add_center_btn("WPN", "swap_weapon", Color(0.78, 0.8, 0.88), Vector2(-154, -96), Vector2(70, 36))
 	_add_center_btn("RUNE+", "swap_rune", Color(0.42, 0.72, 1.0), Vector2(-76, -96), Vector2(70, 36))
 	_add_center_btn("OIL", "apply_oil", Color(1.0, 0.5, 0.16), Vector2(2, -96), Vector2(70, 36))
 	_add_center_btn("HEAL", "use_potion", Color(0.32, 0.9, 0.46), Vector2(80, -96), Vector2(70, 36))
-	_add_center_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-96, -50), Vector2(92, 36))
-	_add_center_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(4, -50), Vector2(92, 36))
+	_add_center_btn("BUILD", "toggle_build", Color(0.88, 0.66, 0.3), Vector2(-128, -50), Vector2(74, 36))
+
+	build_piece_btn = _add_center_btn("PIECE", "cycle_build_piece", Color(0.76, 0.58, 0.34), Vector2(-46, -50), Vector2(72, 36))
+	build_rot_btn = _add_center_btn("ROT", "rotate_build", Color(0.55, 0.78, 0.96), Vector2(34, -50), Vector2(58, 36))
+	build_del_btn = _add_center_btn("DEL", "dismantle_build", Color(0.92, 0.34, 0.28), Vector2(98, -50), Vector2(58, 36))
+	build_piece_btn.visible = false
+	build_rot_btn.visible = false
+	build_del_btn.visible = false
+
+
+func _on_build_mode_changed(active: bool, _piece_name: String) -> void:
+	if build_piece_btn != null:
+		build_piece_btn.visible = active
+	if build_rot_btn != null:
+		build_rot_btn.visible = active
+	if build_del_btn != null:
+		build_del_btn.visible = active
+
+
+func _on_interact_prompt_changed(prompt: String) -> void:
+	if use_btn == null:
+		return
+	if prompt != "":
+		use_btn.accent_color = Color(0.42, 0.98, 0.58)
+	else:
+		use_btn.accent_color = Color(0.45, 0.62, 0.52)
+	use_btn.queue_redraw()
 
 
 func _add_btn(
@@ -98,7 +128,7 @@ func _add_btn(
 	pos_from_br: Vector2,
 	btn_size: Vector2,
 	circle: bool
-) -> void:
+) -> TouchActionButton:
 	var btn: TouchActionButton = TouchActionButton.new()
 	btn.label_text = text
 	btn.action_name = action
@@ -113,6 +143,7 @@ func _add_btn(
 	btn.offset_right = pos_from_br.x + btn_size.x
 	btn.offset_bottom = pos_from_br.y + btn_size.y
 	add_child(btn)
+	return btn
 
 
 func _add_center_btn(
@@ -121,7 +152,7 @@ func _add_center_btn(
 	accent: Color,
 	pos_from_bc: Vector2,
 	btn_size: Vector2
-) -> void:
+) -> TouchActionButton:
 	var btn: TouchActionButton = TouchActionButton.new()
 	btn.label_text = text
 	btn.action_name = action
@@ -136,3 +167,4 @@ func _add_center_btn(
 	btn.offset_right = pos_from_bc.x + btn_size.x
 	btn.offset_bottom = pos_from_bc.y + btn_size.y
 	add_child(btn)
+	return btn

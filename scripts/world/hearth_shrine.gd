@@ -1,6 +1,6 @@
 class_name HearthShrine
 extends Node3D
-## Enshrouded-style Hearth sanctuary: rest, refill flasks & oils, save game, and build radius.
+## Enshrouded-style Hearth sanctuary: rest, refill flasks & oils, save game, build radius, and rising embers.
 
 @export var build_radius: float = 14.0
 @export var interact_radius: float = 3.4
@@ -14,12 +14,12 @@ var pulse_time: float = 0.0
 
 func _ready() -> void:
 	_build_visuals()
+	_build_embers()
 	_build_interact_area()
 	recalculate_comfort()
 
 
 func _build_visuals() -> void:
-	# Stone firepit ring
 	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
 	stone_mat.albedo_color = Color(0.42, 0.4, 0.38)
 	stone_mat.roughness = 0.9
@@ -34,7 +34,6 @@ func _build_visuals() -> void:
 	base.position = Vector3(0.0, 0.275, 0.0)
 	add_child(base)
 
-	# Runic flame crystal
 	flame_mesh = MeshInstance3D.new()
 	var sph: SphereMesh = SphereMesh.new()
 	sph.radius = 0.58
@@ -56,7 +55,6 @@ func _build_visuals() -> void:
 	flame_light.position = Vector3(0.0, 2.0, 0.0)
 	add_child(flame_light)
 
-	# Subtle ground sanctuary ring marking the build zone edge
 	var ring: MeshInstance3D = MeshInstance3D.new()
 	var tor: TorusMesh = TorusMesh.new()
 	tor.inner_radius = build_radius - 0.12
@@ -71,6 +69,28 @@ func _build_visuals() -> void:
 	ring.material_override = rmat
 	ring.position = Vector3(0.0, 0.06, 0.0)
 	add_child(ring)
+
+
+func _build_embers() -> void:
+	var p: CPUParticles3D = CPUParticles3D.new()
+	p.position = Vector3(0.0, 1.2, 0.0)
+	p.amount = 18
+	p.lifetime = 2.2
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.65
+	p.direction = Vector3.UP
+	p.spread = 22.0
+	p.initial_velocity_min = 1.2
+	p.initial_velocity_max = 2.6
+	p.gravity = Vector3(0.0, 0.35, 0.0)
+	var bm: BoxMesh = BoxMesh.new()
+	bm.size = Vector3(0.09, 0.09, 0.09)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 0.68, 0.22)
+	bm.material = mat
+	p.mesh = bm
+	add_child(p)
 
 
 func _build_interact_area() -> void:

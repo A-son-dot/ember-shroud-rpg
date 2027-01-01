@@ -1,7 +1,8 @@
 class_name ShroudSentinel
 extends CharacterBody3D
-## Boss enemy for the Shroud Basin vertical slice.
-## Features telegraphed attacks, parryable posture break, elemental statuses, and synergies.
+## Boss enemy for the Shroud Basin.
+## Color-coded telegraphs: RED = Unblockable Overhead Slam (dodge!), GOLD = Parryable Cleave.
+## Features white hit-flash, floating damage numbers, sparks, synergies, and drop-in .glb support.
 
 enum AIState {
 	IDLE,
@@ -28,18 +29,18 @@ var posture: float = 0.0
 var state: AIState = AIState.IDLE
 var state_timer: float = 0.0
 var hitstop_timer: float = 0.0
-var current_attack_type: int = 0 # 0 = Overhead Slam, 1 = Sweeping Cleave
+var flash_timer: float = 0.0
+var current_attack_type: int = 0 # 0 = RED Unblockable Slam, 1 = GOLD Parryable Cleave
 var has_dealt_strike_damage: bool = false
 var target_player: Node3D = null
 
-# Elemental statuses
 var burn_timer: float = 0.0
 var burn_tick_timer: float = 0.0
 var chill_timer: float = 0.0
 var posture_regen_delay: float = 0.0
 
-# Visual references
 var visual_root: Node3D = null
+var fallback_rig: Node3D = null
 var armor_mat: StandardMaterial3D = null
 var core_mat: StandardMaterial3D = null
 var arm_pivot: Node3D = null
@@ -58,6 +59,10 @@ func _build_visuals() -> void:
 	visual_root.name = "VisualRoot"
 	add_child(visual_root)
 
+	fallback_rig = Node3D.new()
+	fallback_rig.name = "ProceduralRig"
+	visual_root.add_child(fallback_rig)
+
 	armor_mat = StandardMaterial3D.new()
 	armor_mat.albedo_color = Color(0.18, 0.16, 0.24)
 	armor_mat.roughness = 0.45
@@ -69,16 +74,14 @@ func _build_visuals() -> void:
 	core_mat.emission = Color(0.62, 0.2, 0.95)
 	core_mat.emission_energy_multiplier = 2.0
 
-	# Armored torso
 	var torso: MeshInstance3D = MeshInstance3D.new()
 	var tbox: BoxMesh = BoxMesh.new()
 	tbox.size = Vector3(1.5, 1.8, 1.0)
 	torso.mesh = tbox
 	torso.material_override = armor_mat
 	torso.position = Vector3(0.0, 1.9, 0.0)
-	visual_root.add_child(torso)
+	fallback_rig.add_child(torso)
 
-	# Glowing corrupted core
 	var core: MeshInstance3D = MeshInstance3D.new()
 	var csph: SphereMesh = SphereMesh.new()
 	csph.radius = 0.34
@@ -86,9 +89,8 @@ func _build_visuals() -> void:
 	core.mesh = csph
 	core.material_override = core_mat
 	core.position = Vector3(0.0, 1.95, -0.45)
-	visual_root.add_child(core)
+	fallback_rig.add_child(core)
 
-	# Legs
 	for side in [-1.0, 1.0]:
 		var leg: MeshInstance3D = MeshInstance3D.new()
 		var lbox: BoxMesh = BoxMesh.new()
@@ -96,7 +98,7 @@ func _build_visuals() -> void:
 		leg.mesh = lbox
 		leg.material_override = armor_mat
 		leg.position = Vector3(side * 0.42, 0.55, 0.0)
-		visual_root.add_child(leg)
+		fallback_rig.add_child(leg)
 
 		var pauldron: MeshInstance3D = MeshInstance3D.new()
 		var pbox: BoxMesh = BoxMesh.new()
@@ -104,16 +106,15 @@ func _build_visuals() -> void:
 		pauldron.mesh = pbox
 		pauldron.material_override = armor_mat
 		pauldron.position = Vector3(side * 0.98, 2.55, 0.0)
-		visual_root.add_child(pauldron)
+		fallback_rig.add_child(pauldron)
 
-	# Horned helm
 	var head: MeshInstance3D = MeshInstance3D.new()
 	var hbox: BoxMesh = BoxMesh.new()
 	hbox.size = Vector3(0.68, 0.62, 0.68)
 	head.mesh = hbox
 	head.material_override = armor_mat
 	head.position = Vector3(0.0, 3.05, 0.0)
-	visual_root.add_child(head)
+	fallback_rig.add_child(head)
 
 	for side in [-1.0, 1.0]:
 		var horn: MeshInstance3D = MeshInstance3D.new()
@@ -125,12 +126,11 @@ func _build_visuals() -> void:
 		horn.material_override = core_mat
 		horn.position = Vector3(side * 0.36, 3.45, 0.0)
 		horn.rotation_degrees = Vector3(0.0, 0.0, side * -28.0)
-		visual_root.add_child(horn)
+		fallback_rig.add_child(horn)
 
-	# Heavy cleaver arm
 	arm_pivot = Node3D.new()
 	arm_pivot.position = Vector3(0.98, 2.25, -0.2)
-	visual_root.add_child(arm_pivot)
+	fallback_rig.add_child(arm_pivot)
 
 	var blade: MeshInstance3D = MeshInstance3D.new()
 	var bbox: BoxMesh = BoxMesh.new()
@@ -140,17 +140,18 @@ func _build_visuals() -> void:
 	blade.position = Vector3(0.0, -0.1, -1.35)
 	arm_pivot.add_child(blade)
 
-	# Telegraph ground ring
+	ModelLoader.try_attach_glb(visual_root, "res://assets/models/sentinel.glb", fallback_rig, Vector3(1.5, 1.5, 1.5))
+
 	telegraph_ring = MeshInstance3D.new()
 	var tor: TorusMesh = TorusMesh.new()
 	tor.inner_radius = 2.6
 	tor.outer_radius = 3.1
 	telegraph_ring.mesh = tor
 	telegraph_mat = StandardMaterial3D.new()
-	telegraph_mat.albedo_color = Color(1.0, 0.25, 0.2, 0.65)
+	telegraph_mat.albedo_color = Color(1.0, 0.25, 0.2, 0.72)
 	telegraph_mat.emission_enabled = true
 	telegraph_mat.emission = Color(1.0, 0.2, 0.15)
-	telegraph_mat.emission_energy_multiplier = 2.4
+	telegraph_mat.emission_energy_multiplier = 2.6
 	telegraph_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	telegraph_ring.material_override = telegraph_mat
 	telegraph_ring.position = Vector3(0.0, 0.12, 0.0)
@@ -165,6 +166,9 @@ func is_alive() -> bool:
 func _physics_process(delta: float) -> void:
 	if state == AIState.DEAD:
 		return
+
+	if flash_timer > 0.0:
+		flash_timer -= delta
 
 	if hitstop_timer > 0.0:
 		hitstop_timer -= delta
@@ -290,11 +294,17 @@ func _face_direction(dir: Vector3, delta: float, turn_speed: float) -> void:
 func _start_telegraph() -> void:
 	state = AIState.TELEGRAPH
 	current_attack_type = (current_attack_type + 1) % 2
-	state_timer = 0.78 if current_attack_type == 0 else 0.68
+	var is_unblockable: bool = (current_attack_type == 0)
+	state_timer = 0.82 if is_unblockable else 0.68
 	has_dealt_strike_damage = false
+
+	var tcol: Color = Color(1.0, 0.2, 0.16) if is_unblockable else Color(1.0, 0.82, 0.22)
 	if core_mat != null:
-		core_mat.emission = Color(1.0, 0.28, 0.16)
+		core_mat.emission = tcol
 		core_mat.emission_energy_multiplier = 3.2
+	if telegraph_mat != null:
+		telegraph_mat.albedo_color = Color(tcol.r, tcol.g, tcol.b, 0.72)
+		telegraph_mat.emission = tcol
 
 
 func _start_strike() -> void:
@@ -311,11 +321,16 @@ func _start_strike() -> void:
 func _execute_strike_hit() -> void:
 	if target_player == null or not is_instance_valid(target_player):
 		return
+	var is_unblockable: bool = (current_attack_type == 0)
+	if is_unblockable:
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 0.3, 0.0) - visual_root.global_transform.basis.z * 1.8, Color(1.0, 0.28, 0.18), 16, 6.0)
+		if target_player.has_method("add_camera_shake"):
+			target_player.call("add_camera_shake", 0.32)
 	var dist: float = global_position.distance_to(target_player.global_position)
-	var reach: float = 3.7 if current_attack_type == 0 else 4.2
+	var reach: float = 3.7 if is_unblockable else 4.2
 	if dist <= reach and target_player.has_method("receive_attack"):
-		var dmg: float = 28.0 if current_attack_type == 0 else 21.0
-		target_player.call("receive_attack", dmg, 25.0, self, "shadow")
+		var dmg: float = 30.0 if is_unblockable else 22.0
+		target_player.call("receive_attack", dmg, 25.0, self, "shadow", is_unblockable)
 
 
 func _update_statuses(delta: float) -> void:
@@ -325,22 +340,29 @@ func _update_statuses(delta: float) -> void:
 		if burn_tick_timer <= 0.0:
 			burn_tick_timer = 0.8
 			_apply_hp_loss(8.0)
+			VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.8, 0.0), "8", Color(1.0, 0.5, 0.16), 34)
 			emit_target_hud()
 	if chill_timer > 0.0:
 		chill_timer -= delta
 
-	# Tint armor based on active elemental state
 	if armor_mat != null:
-		if state == AIState.STAGGERED:
-			armor_mat.albedo_color = Color(0.75, 0.58, 0.24)
-		elif chill_timer > 0.0 and burn_timer > 0.0:
-			armor_mat.albedo_color = Color(0.65, 0.35, 0.65)
-		elif chill_timer > 0.0:
-			armor_mat.albedo_color = Color(0.28, 0.55, 0.82)
-		elif burn_timer > 0.0:
-			armor_mat.albedo_color = Color(0.62, 0.24, 0.14)
+		if flash_timer > 0.0:
+			armor_mat.albedo_color = Color(0.98, 0.96, 0.94)
+			armor_mat.emission_enabled = true
+			armor_mat.emission = Color(1.0, 0.95, 0.88)
+			armor_mat.emission_energy_multiplier = 1.6
 		else:
-			armor_mat.albedo_color = Color(0.18, 0.16, 0.24)
+			armor_mat.emission_enabled = false
+			if state == AIState.STAGGERED:
+				armor_mat.albedo_color = Color(0.75, 0.58, 0.24)
+			elif chill_timer > 0.0 and burn_timer > 0.0:
+				armor_mat.albedo_color = Color(0.65, 0.35, 0.65)
+			elif chill_timer > 0.0:
+				armor_mat.albedo_color = Color(0.28, 0.55, 0.82)
+			elif burn_timer > 0.0:
+				armor_mat.albedo_color = Color(0.62, 0.24, 0.14)
+			else:
+				armor_mat.albedo_color = Color(0.18, 0.16, 0.24)
 
 
 func apply_status(status_name: String) -> void:
@@ -380,20 +402,28 @@ func receive_damage(
 		return
 
 	var total_dmg: float = damage
+	var num_color: Color = Color(0.98, 0.94, 0.84)
 	if state == AIState.STAGGERED:
 		total_dmg *= 1.75
-		GameEvents.toast_message.emit("CRITICAL! %.0f" % total_dmg, Color(1.0, 0.84, 0.25))
+		num_color = Color(1.0, 0.84, 0.22)
+		GameEvents.toast_message.emit("CRITICAL! %.0f" % total_dmg, num_color)
 
-	# Heavy attack + Chilled = Frost Shatter synergy
 	if is_heavy and chill_timer > 0.0:
 		chill_timer = 0.0
 		total_dmg += 40.0
 		poise_dmg += 28.0
+		num_color = Color(0.42, 0.92, 1.0)
+		SaveManager.record_synergy("Frost Shatter")
+		SoundManager.play("synergy_boom")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.8, 0.0), num_color, 24, 7.2)
 		GameEvents.synergy_triggered.emit("Frost Shatter", 40.0)
 
 	if status_to_apply != "":
 		apply_status(status_to_apply)
 
+	flash_timer = 0.12
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.8, 0.0), Color(1.0, 0.72, 0.34), 10, 5.2)
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 2.8, 0.0), "%.0f" % total_dmg, num_color, 52 if state == AIState.STAGGERED else 44)
 	_apply_hp_loss(total_dmg)
 	_add_posture(poise_dmg)
 	hitstop_timer = 0.03
@@ -406,15 +436,22 @@ func receive_rune_hit(rune: RuneData, status_to_apply: String, _attacker: Node3D
 
 	var total_dmg: float = rune.power
 	var poise_dmg: float = rune.poise_damage
+	var num_color: Color = rune.rune_color
 
 	if rune.synergy_trigger_status != "" and _has_status(rune.synergy_trigger_status):
 		_clear_status(rune.synergy_trigger_status)
 		total_dmg += rune.synergy_bonus_damage
 		poise_dmg += 35.0
+		num_color = Color(0.48, 0.96, 1.0)
+		SaveManager.record_synergy(rune.synergy_name)
+		SoundManager.play("synergy_boom")
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 2.0, 0.0), num_color, 26, 7.8)
 		GameEvents.synergy_triggered.emit(rune.synergy_name, rune.synergy_bonus_damage)
 	elif status_to_apply != "":
 		apply_status(status_to_apply)
 
+	flash_timer = 0.12
+	VfxManager.spawn_damage_number(global_position + Vector3(0.0, 3.0, 0.0), "%.0f" % total_dmg, num_color, 48)
 	_apply_hp_loss(total_dmg)
 	_add_posture(poise_dmg)
 	emit_target_hud()
@@ -442,6 +479,8 @@ func _add_posture(amount: float) -> void:
 		state_timer = 2.6
 		if telegraph_ring != null:
 			telegraph_ring.visible = false
+		SoundManager.play("parry_clang", 0.05, -2.0)
+		VfxManager.spawn_sparks(global_position + Vector3(0.0, 2.2, 0.0), Color(1.0, 0.85, 0.25), 22, 6.8)
 		GameEvents.toast_message.emit("POSTURE BROKEN!", Color(1.0, 0.85, 0.25))
 
 
@@ -456,19 +495,23 @@ func _die() -> void:
 	if telegraph_ring != null:
 		telegraph_ring.visible = false
 	GameEvents.enemy_target_cleared.emit()
+	SaveManager.add_material("shroud_essence", 3)
+	SoundManager.play("discovery_chime")
+	VfxManager.spawn_sparks(global_position + Vector3(0.0, 1.8, 0.0), Color(0.75, 0.35, 1.0), 32, 8.2)
+	if target_player != null and target_player.has_method("add_camera_shake"):
+		target_player.call("add_camera_shake", 0.55)
 
 	var is_new_entry: bool = SaveManager.unlock_bestiary_entry(bestiary_id)
 	if is_new_entry:
-		GameEvents.discovery_unlocked.emit("Bestiary: %s" % enemy_name, "Weak to Frost + Flame & Parries")
+		GameEvents.discovery_unlocked.emit("Bestiary: %s (+3 Essence)" % enemy_name, "Dodge Red Slams · Parry Gold Cleaves")
 	else:
-		GameEvents.toast_message.emit("%s defeated!" % enemy_name, Color(0.95, 0.85, 0.35))
+		GameEvents.toast_message.emit("%s defeated! (+3 Shroud Essence)" % enemy_name, Color(0.95, 0.85, 0.35))
 
 	if linked_shroud_zone_path != NodePath(""):
 		var zone: Node = get_node_or_null(linked_shroud_zone_path)
 		if zone != null and zone.has_method("clear_shroud"):
 			zone.call("clear_shroud")
 
-	# Sink/collapse animation shortcut then remove
 	if visual_root != null:
 		visual_root.visible = false
 	set_collision_layer_value(1, false)

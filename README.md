@@ -1,33 +1,31 @@
-# Ember & Shroud — Godot 4 Vertical Slice
+# Ember & Shroud — Godot 4.8 Vertical Slice
 
-A zero-dependency, **Android + PC** classless discovery action RPG prototype built with **100% Typed GDScript** and the `gl_compatibility` renderer so it runs smoothly in the Godot Android editor and on low/mid-range phones.
+A zero-dependency, **Android + PC** classless discovery action RPG built with **100% Typed GDScript**, procedural audio/VFX, and the `gl_compatibility` renderer so it runs smoothly in Godot 4.8 on Android phones and PCs.
 
-## Pillars in This Slice
-- **Classless Discovery Progression:** No fixed classes. Find weapons (`Iron Longsword`, `Warden Greataxe`, `Shadow Daggers`) and ancient runes (`Flame Brand`, `Frost Ward`, `Gale Step`) at world pedestals. Hits build per-weapon mastery XP saved automatically.
-- **Souls + Witcher Combat:** Input-buffered 3-hit light combos, heavy posture-breakers, dodge roll i-frames, timed perfect parries (massive poise damage), Flame Oil blade coating, Hearth Flask healing, and **elemental synergies**:
-  - `Frost Ward` (applies **Chilled**) + `Flame Brand` = **Thermal Shatter**
-  - `Frost Ward` (**Chilled**) + **Heavy Attack** = **Frost Shatter**
-  - `Flame Brand` / Flame Oil (**Burning**) + `Gale Step` = **Wildfire Detonation**
-- **Enshrouded World Loop:**
-  - **Hearth Shrine (Sanctuary Ridge):** Rest to heal, refill flasks & oils, extend your Rested buff, and save progress.
-  - **Modular Snap-Building:** Build `Floor`, `Wall`, and `Brazier` pieces inside the Hearth's 14 m radius to raise **Comfort Level** (boosts Rested duration & Shroud resistance timer).
-  - **Glider:** Press Jump while falling off Sanctuary Ridge to glide down into the Ruin Overlook or Shroud Basin.
-  - **Shroud Zone & Sentinel Boss:** Lower valley fills with corrupted mist and counts down your Shroud Timer. Defeat the **Shroud Sentinel** to permanently clear the mist and unlock its Bestiary entry.
-- **Multiplayer-Ready Architecture:** Autoloaded `NetworkManager` provides an `ENetMultiplayerPeer` scaffold (`host_game`, `join_game`, `disconnect_game`) ready to pair with `netfox` + `netfox.noray` for NAT-free co-op and 16–32 player faction realms.
+## Pillars & Features
+- **Classless Discovery Progression:** No fixed classes. Find weapons (`Iron Longsword`, `Warden Greataxe`, `Shadow Daggers`) and ancient runes (`Flame Brand`, `Frost Ward`, `Gale Step`). Hits build per-weapon **Mastery Lv.** (`+8%/lvl`), and the **Forge Anvil** upgrades weapons up to `+5` (`+15%/tier`).
+- **Souls + Witcher Combat Juice:**
+  - Procedural 3D **weapon ribbon trail** (turns fiery orange with Flame Oil), hitstop, white hit-flash, floating 3D damage numbers, spark particles, camera shake, dynamic lock-on zoom, and a spinning 3D lock-on diamond.
+  - Synthesized **zero-asset procedural audio** (sword swings, heavy thuds, metallic parry clang, rune bursts, synergy booms, discovery chimes, gather hits).
+  - **Color-coded telegraphs:** **RED** = Unblockable Heavy Slam (dodge!), **GOLD** = Parryable Cleave/Lunge/Shadow Orb (parry to break posture or reflect orbs!).
+  - **Elemental synergies** tracked in the **Warden Codex**: *Thermal Shatter* (Chilled + Flame Brand), *Frost Shatter* (Chilled + Heavy Attack), and *Wildfire Detonation* (Burning + Gale Step).
+- **Enshrouded World & Gathering Loop:**
+  - **Harvestable Nodes:** Timber, Stone, Emberbloom, and Frostmoss (gather with `USE` or swing your weapon at them!).
+  - **6-Piece Modular Building (`B`):** Place `Floor`, `Wall`, `Roof`, `Brazier`, `Alchemy Table` (brew flasks/oils from herbs), and `Forge Anvil` (upgrade weapons with Stone + Shroud Essence). Rotate (`T`) and Dismantle (`X`) with 100% refund!
+  - **Hearth Shrine & Comfort:** Higher Comfort (3+) unlocks full flask/oil refills on rest and longer Rested & Shroud timers.
+  - **Glider, Shroud Zone & Obelisk:** Glide off the cliff archway into the basin; defeating the **Shroud Sentinel** permanently clears the mist and turns the basin's Shadow Anchor Obelisk golden.
+- **Enemy Variety:** **Shroud Sentinel** (boss), **Shroud Stalker** (fast prowler), and **Cinder Wraith** (hovering caster with parry-reflectable Shadow Orbs).
+- **Mobile-First Controls:** Dynamic left thumbstick, direct multitouch camera drag, context-smart `PIECE`/`ROT`/`DEL` buttons (shown only in Build Mode), glowing `USE` prompt button, and a touch-friendly **Codex** journal.
+- **Drop-In 3D Models:** Drop CC0 KayKit / Quaternius `.glb` files into `res://assets/models/` (`player.glb`, `sentinel.glb`, `stalker.glb`, `wraith.glb`) to replace placeholder meshes automatically!
 
 ---
 
-## Opening on Godot for Android (No PC Required)
+## Opening on Godot 4.8 for Android (No PC Required)
 1. Install **Godot 4.8** on your Android device.
-2. Copy or unzip the `ember_shroud_rpg` folder into a writable directory (e.g., `Documents/ember_shroud_rpg`).
+2. Unzip `ember_shroud_rpg` into a writable folder (e.g., `Documents/ember_shroud_rpg`). *(Delete old `.godot/` if replacing an earlier version.)*
 3. Open Godot → **Import** → select `project.godot`.
-   - **Tip:** If you use a Samsung phone, switch to **Gboard** before editing scripts (Samsung Keyboard has a known input bug in the Godot Android editor).
-   - **Tip:** `project.godot` uses `Jolt Physics` (built into Godot 4.4–4.8) and the `gl_compatibility` renderer for widest Android GPU support.
-4. Tap **Run** (Play button) — Touch Controls appear automatically on touchscreen devices!
-
-### Exporting Without a PC
-- **Android APK on-device:** Use **GABE** (Godot Android Build Environment) with the Gradle Android build preset.
-- **PC (Windows/Linux) + Android in the cloud:** Push this folder to GitHub, add `export_presets.cfg` with presets named `Linux/X11`, `Windows Desktop`, and `Android`, then run the workflow in `.github/workflows/export.yml` (push a `v*` tag or trigger `workflow_dispatch`).
+   - **Tip:** Switch to **Gboard** before editing scripts on Samsung phones.
+4. Tap **Run** — Touch Controls auto-show on mobile/touchscreens and on first touch.
 
 ---
 
@@ -35,31 +33,26 @@ A zero-dependency, **Android + PC** classless discovery action RPG prototype bui
 
 | Action | Touchscreen | Keyboard / Mouse | Gamepad |
 | --- | --- | --- | --- |
-| Move | Left Thumbstick | `W A S D` | Left Stick |
+| Move | Left Thumbstick (dynamic) | `W A S D` | Left Stick |
 | Camera | Drag right side of screen | Mouse (or `Arrow` keys) | Right Stick |
 | Jump / Glide | `JUMP` | `Space` | `A` / Cross |
-| Light Attack / Place Piece | `ATK` | `J` or Left Click | `X` / Square |
+| Light Attack / Gather / Place | `ATK` | `J` or Left Click | `X` / Square |
 | Heavy Attack (Posture) | `HVY` | `K` or Right Click | `Y` / Triangle |
 | Dodge Roll (i-frames) | `DODGE` | `Shift` | `B` / Circle |
-| Parry (Perfect Window) | `PARRY` | `Q` | `LB` / L1 |
+| Parry / Reflect Orbs | `PARRY` | `Q` | `LB` / L1 |
 | Cast Rune | `RUNE` | `E` | `RB` / R1 |
 | Lock-On Target | `LOCK` | `Tab` | `R3` |
-| Interact / Place Piece | `USE` | `F` | `LT` / L2 |
+| Interact / Gather / Place | `USE` | `F` | `LT` / L2 |
 | Toggle Build Mode | `BUILD` | `B` | D-Pad Down |
-| Cycle Build Piece | `PIECE` (in Build Mode) | `R` | D-Pad Up |
+| Cycle Piece *(Build Mode)* | `PIECE` | `R` | D-Pad Up |
+| Rotate Piece *(Build Mode)* | `ROT` | `T` | — |
+| Dismantle *(Build Mode)* | `DEL` | `X` | — |
 | Swap Discovered Weapon | `WPN` | `1` | D-Pad Left |
 | Swap Discovered Rune | `RUNE+` | `2` | D-Pad Right |
 | Apply Flame Oil | `OIL` | `3` | — |
 | Drink Hearth Flask | `HEAL` | `4` | — |
+| Open Warden Codex | Top-right `Codex` btn | `C` | — |
 | Toggle Touch UI | Top-right `Touch UI` btn | `F1` | — |
-
----
-
-## Adding Your Own Weapons & Runes (No Code Needed)
-1. In the Godot FileSystem dock, open `res://resources/weapons/` or `res://resources/runes/`.
-2. Duplicate any `.tres` file (e.g., `iron_longsword.tres`).
-3. Edit its exported fields in the **Inspector** (`id`, `display_name`, `damage`, `poise_damage`, `blade_color`, `element_tag`, etc.).
-4. Drop a `discovery_pedestal.tscn` into `main.tscn` and assign your new `.tres` resource to its `weapon_resource` or `rune_resource` export!
 
 ---
 
@@ -67,38 +60,22 @@ A zero-dependency, **Android + PC** classless discovery action RPG prototype bui
 ```
 ember_shroud_rpg/
 ├── project.godot
-├── .gitignore
-├── .github/workflows/export.yml
-├── README.md
+├── .github/workflows/export.yml    # Free Linux/Windows/Android CI template
+├── assets/models/README.md         # Drop-in CC0 .glb replacement guide
 ├── resources/
-│   ├── weapons/
-│   │   ├── iron_longsword.tres
-│   │   ├── warden_greataxe.tres
-│   │   └── shadow_daggers.tres
-│   └── runes/
-│       ├── flame_brand.tres
-│       ├── frost_ward.tres
-│       └── gale_step.tres
+│   ├── weapons/                    # iron_longsword, warden_greataxe, shadow_daggers
+│   └── runes/                      # flame_brand, frost_ward, gale_step
 ├── scripts/
-│   ├── core/          # Autoloads: InputSetup, GameEvents, SaveManager, NetworkManager
-│   ├── data/          # Resource classes: WeaponData, RuneData
-│   ├── player/        # PlayerController (state machine, combat, oil, glide, build)
-│   ├── enemies/       # ShroudSentinel AI (telegraphs, posture, synergies)
-│   ├── world/         # MainWorld, HearthShrine, ShroudZone, DiscoveryPedestal, BuildPiece
-│   └── ui/            # HUD, TouchControls, TouchThumbstick, TouchActionButton
+│   ├── core/       # InputSetup, GameEvents, SaveManager, NetworkManager, SoundManager, VfxManager, ModelLoader
+│   ├── data/       # WeaponData, RuneData
+│   ├── player/     # PlayerController, WeaponRibbonTrail
+│   ├── enemies/    # ShroudSentinel, ShroudStalker, CinderWraith, ShadowOrb
+│   ├── world/      # MainWorld, HearthShrine, ShroudZone, DiscoveryPedestal, BuildPiece, GatherNode
+│   └── ui/         # HUDController, TouchControls, TouchThumbstick, TouchActionButton, CodexPanel
 └── scenes/
     ├── main.tscn
     ├── player/player.tscn
-    ├── enemies/shroud_sentinel.tscn
-    ├── world/
-    │   ├── hearth_shrine.tscn
-    │   ├── shroud_zone.tscn
-    │   ├── discovery_pedestal.tscn
-    │   └── build_piece.tscn
+    ├── enemies/    # shroud_sentinel, shroud_stalker, cinder_wraith
+    ├── world/      # hearth_shrine, shroud_zone, discovery_pedestal, build_piece, gather_node
     └── ui/hud.tscn
 ```
-
-## Notes on Next Milestones
-- Replace procedural box/cylinder character meshes with **CC0 KayKit / Quaternius `.glb` assets** (keep `gl_compatibility` palette materials).
-- Add **`netfox` + `netfox.noray`** to `NetworkManager` for NAT-free co-op with client-side prediction.
-- Expand `SaveManager` with inventory stacks, faction banners, and multi-zone Shroud shrines.

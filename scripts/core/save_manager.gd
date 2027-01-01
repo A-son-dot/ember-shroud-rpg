@@ -1,5 +1,6 @@
 extends Node
 ## Split character and world persistence saved as JSON under user://.
+## Deep-merges default keys so older saves upgrade cleanly.
 ## Autoload singleton — intentionally omits class_name.
 
 const CHARACTER_SAVE_PATH: String = "user://character_save.json"
@@ -14,6 +15,16 @@ func _ready() -> void:
 	load_world()
 
 
+func _default_materials() -> Dictionary:
+	return {
+		"wood": 6,
+		"stone": 6,
+		"emberbloom": 2,
+		"frostmoss": 2,
+		"shroud_essence": 0
+	}
+
+
 func _default_character() -> Dictionary:
 	return {
 		"discovered_weapons": ["iron_longsword"],
@@ -21,6 +32,9 @@ func _default_character() -> Dictionary:
 		"equipped_weapon": "iron_longsword",
 		"equipped_rune": "flame_brand",
 		"weapon_mastery": {"iron_longsword": 0},
+		"weapon_upgrades": {},
+		"discovered_synergies": [],
+		"materials": _default_materials(),
 		"bestiary": []
 	}
 
@@ -40,7 +54,14 @@ func load_character() -> Dictionary:
 			var d: Dictionary = parsed as Dictionary
 			for key in character_data.keys():
 				if d.has(key):
-					character_data[key] = d[key]
+					if key == "materials" and d[key] is Dictionary:
+						var merged: Dictionary = _default_materials()
+						var saved_mats: Dictionary = d[key] as Dictionary
+						for mk in saved_mats.keys():
+							merged[mk] = int(saved_mats[mk])
+						character_data["materials"] = merged
+					else:
+						character_data[key] = d[key]
 	return character_data
 
 
@@ -69,6 +90,73 @@ func reset_saves() -> void:
 	world_data = _default_world()
 	save_character()
 	save_world()
+	GameEvents.materials_changed.emit(get_all_materials())
+
+
+func get_all_materials() -> Dictionary:
+	if not character_data.has("materials") or not (character_data["materials"] is Dictionary):
+		character_data["materials"] = _default_materials()
+	return character_data["materials"] as Dictionary
+
+
+func get_material(mat_id: String) -> int:
+	var mats: Dictionary = get_all_materials()
+	return int(mats.get(mat_id, 0))
+
+
+func add_material(mat_id: String, amount: int) -> int:
+	var mats: Dictionary = get_all_materials()
+	var updated: int = maxi(0, int(mats.get(mat_id, 0)) + amount)
+	mats[mat_id] = updated
+	character_data["materials"] = mats
+	save_character()
+	GameEvents.materials_changed.emit(mats)
+	return updated
+
+
+func has_materials(cost: Dictionary) -> bool:
+	var mats: Dictionary = get_all_materials()
+	for k in cost.keys():
+		if int(mats.get(k, 0)) < int(cost[k]):
+			return false
+	return true
+
+
+func consume_materials(cost: Dictionary) -> bool:
+	if not has_materials(cost):
+		return false
+	var mats: Dictionary = get_all_materials()
+	for k in cost.keys():
+		mats[k] = maxi(0, int(mats.get(k, 0)) - int(cost[k]))
+	character_data["materials"] = mats
+	save_character()
+	GameEvents.materials_changed.emit(mats)
+	return true
+
+
+func get_weapon_upgrade(weapon_id: String) -> int:
+	var upgrades: Dictionary = character_data.get("weapon_upgrades", {}) as Dictionary
+	return int(upgrades.get(weapon_id, 0))
+
+
+func upgrade_weapon(weapon_id: String) -> int:
+	var upgrades: Dictionary = character_data.get("weapon_upgrades", {}) as Dictionary
+	var tier: int = mini(5, int(upgrades.get(weapon_id, 0)) + 1)
+	upgrades[weapon_id] = tier
+	character_data["weapon_upgrades"] = upgrades
+	save_character()
+	return tier
+
+
+func record_synergy(synergy_name: String) -> bool:
+	var list: Array = character_data.get("discovered_synergies", []) as Array
+	if not list.has(synergy_name):
+		list.append(synergy_name)
+		character_data["discovered_synergies"] = list
+		save_character()
+		GameEvents.synergy_discovered.emit(synergy_name)
+		return true
+	return false
 
 
 func add_discovered_weapon(weapon_id: String) -> bool:
@@ -128,6 +216,31 @@ func record_build_piece(piece_type: String, pos: Vector3, rot_y: float) -> void:
 	})
 	world_data["placed_pieces"] = pieces
 	save_world()
+
+
+func remove_build_piece_near(pos: Vector3, max_dist: float = 1.2) -> bool:
+	var pieces: Array = world_data.get("placed_pieces", []) as Array
+	var best_idx: int = -1
+	var best_dist: float = max_dist
+	for i in range(pieces.size()):
+		var item: Variant = pieces[i]
+		if not (item is Dictionary):
+			continue
+		var d: Dictionary = item as Dictionary
+		var arr: Array = d.get("pos", []) as Array
+		if arr.size() < 3:
+			continue
+		var p: Vector3 = Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+		var dist: float = p.distance_to(pos)
+		if dist <= best_dist:
+			best_dist = dist
+			best_idx = i
+	if best_idx >= 0:
+		pieces.remove_at(best_idx)
+		world_data["placed_pieces"] = pieces
+		save_world()
+		return true
+	return false
 
 
 func mark_shroud_cleared(zone_id: String) -> void:
