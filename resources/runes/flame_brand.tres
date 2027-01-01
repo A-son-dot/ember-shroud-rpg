@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="RuneData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="1_rune"]
+
+[resource]
+script = ExtResource("1_rune")
+id = "flame_brand"
+display_name = "Flame Brand"
+description = "Scorching fire arc that burns enemies. Combos with Chilled for Thermal Shatter."
+mana_cost = 24.0
+cooldown = 2.4
+power = 34.0
+poise_damage = 22.0
+element_tag = "fire"
+effect_type = "flame_wave"
+synergy_trigger_status = "chilled"
+synergy_name = "Thermal Shatter"
+synergy_bonus_damage = 46.0
+rune_color = Color(1, 0.42, 0.14, 1)

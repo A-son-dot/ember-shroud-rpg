@@ -1,0 +1,304 @@
+class_name HUDController
+extends CanvasLayer
+## Dark-fantasy HUD displaying player stats, boss posture bar, Shroud timer,
+## loadout/comfort badges, discovery toasts, interact prompts, and Touch UI toggle.
+
+var hp_bar: ProgressBar = null
+var stamina_bar: ProgressBar = null
+var focus_bar: ProgressBar = null
+var shroud_panel: PanelContainer = null
+var shroud_bar: ProgressBar = null
+var shroud_label: Label = null
+
+var boss_panel: PanelContainer = null
+var boss_name_label: Label = null
+var boss_hp_bar: ProgressBar = null
+var boss_posture_bar: ProgressBar = null
+var boss_status_label: Label = null
+
+var loadout_label: Label = null
+var comfort_label: Label = null
+var interact_label: Label = null
+var build_label: Label = null
+var toast_label: Label = null
+var toast_timer: float = 0.0
+
+var touch_controls: TouchControls = null
+var touch_toggle_btn: TouchActionButton = null
+var last_toggle_state: bool = false
+
+
+func _ready() -> void:
+	layer = 10
+	_build_hud()
+	_connect_signals()
+	# Auto-enable touch controls on phones/tablets
+	var is_touch: bool = DisplayServer.is_touchscreen_available()
+	touch_controls.visible = is_touch
+
+
+func _build_hud() -> void:
+	# Top-left player vitals
+	var stats_box: VBoxContainer = VBoxContainer.new()
+	stats_box.position = Vector2(20, 18)
+	stats_box.custom_minimum_size = Vector2(260, 0)
+	stats_box.add_theme_constant_override("separation", 5)
+	add_child(stats_box)
+
+	hp_bar = _make_bar(Color(0.84, 0.2, 0.22), 18.0)
+	stamina_bar = _make_bar(Color(0.24, 0.78, 0.36), 13.0)
+	focus_bar = _make_bar(Color(0.24, 0.58, 0.94), 12.0)
+	stats_box.add_child(hp_bar)
+	stats_box.add_child(stamina_bar)
+	stats_box.add_child(focus_bar)
+
+	loadout_label = Label.new()
+	loadout_label.text = "Iron Longsword | Flame Brand"
+	loadout_label.add_theme_font_size_override("font_size", 13)
+	loadout_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.78))
+	loadout_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08))
+	loadout_label.add_theme_constant_override("outline_size", 3)
+	stats_box.add_child(loadout_label)
+
+	comfort_label = Label.new()
+	comfort_label.text = "Comfort Lv.1"
+	comfort_label.add_theme_font_size_override("font_size", 12)
+	comfort_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36))
+	comfort_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.08))
+	comfort_label.add_theme_constant_override("outline_size", 3)
+	stats_box.add_child(comfort_label)
+
+	# Shroud timer panel (shown inside Shroud)
+	shroud_panel = PanelContainer.new()
+	shroud_panel.position = Vector2(20, 128)
+	shroud_panel.custom_minimum_size = Vector2(260, 0)
+	shroud_panel.visible = false
+	var sv: VBoxContainer = VBoxContainer.new()
+	shroud_label = Label.new()
+	shroud_label.text = "SHROUD TIMER"
+	shroud_label.add_theme_font_size_override("font_size", 12)
+	shroud_label.add_theme_color_override("font_color", Color(0.84, 0.56, 1.0))
+	shroud_bar = _make_bar(Color(0.62, 0.24, 0.92), 12.0)
+	sv.add_child(shroud_label)
+	sv.add_child(shroud_bar)
+	shroud_panel.add_child(sv)
+	add_child(shroud_panel)
+
+	# Top-center boss health & posture panel
+	boss_panel = PanelContainer.new()
+	boss_panel.anchor_left = 0.5
+	boss_panel.anchor_right = 0.5
+	boss_panel.offset_left = -220
+	boss_panel.offset_right = 220
+	boss_panel.offset_top = 18
+	boss_panel.visible = false
+	var bv: VBoxContainer = VBoxContainer.new()
+	boss_name_label = Label.new()
+	boss_name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_name_label.add_theme_font_size_override("font_size", 15)
+	boss_name_label.add_theme_color_override("font_color", Color(0.98, 0.92, 0.78))
+	boss_hp_bar = _make_bar(Color(0.76, 0.16, 0.2), 16.0)
+	boss_posture_bar = _make_bar(Color(0.96, 0.78, 0.22), 9.0)
+	boss_status_label = Label.new()
+	boss_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_status_label.add_theme_font_size_override("font_size", 12)
+	boss_status_label.add_theme_color_override("font_color", Color(0.96, 0.72, 0.34))
+	bv.add_child(boss_name_label)
+	bv.add_child(boss_hp_bar)
+	bv.add_child(boss_posture_bar)
+	bv.add_child(boss_status_label)
+	boss_panel.add_child(bv)
+	add_child(boss_panel)
+
+	# Top-right Touch UI toggle button (always clickable/tappable)
+	touch_toggle_btn = TouchActionButton.new()
+	touch_toggle_btn.label_text = "Touch UI"
+	touch_toggle_btn.action_name = "toggle_touch_ui"
+	touch_toggle_btn.accent_color = Color(0.86, 0.72, 0.36)
+	touch_toggle_btn.is_circle = false
+	touch_toggle_btn.anchor_left = 1.0
+	touch_toggle_btn.anchor_right = 1.0
+	touch_toggle_btn.offset_left = -108
+	touch_toggle_btn.offset_right = -18
+	touch_toggle_btn.offset_top = 18
+	touch_toggle_btn.offset_bottom = 52
+	add_child(touch_toggle_btn)
+
+	# Center toast banner (discoveries, synergies, parries)
+	toast_label = Label.new()
+	toast_label.anchor_left = 0.5
+	toast_label.anchor_right = 0.5
+	toast_label.offset_left = -300
+	toast_label.offset_right = 300
+	toast_label.offset_top = 112
+	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	toast_label.add_theme_font_size_override("font_size", 18)
+	toast_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
+	toast_label.add_theme_constant_override("outline_size", 4)
+	toast_label.visible = false
+	add_child(toast_label)
+
+	# Build mode badge
+	build_label = Label.new()
+	build_label.anchor_left = 0.5
+	build_label.anchor_right = 0.5
+	build_label.offset_left = -180
+	build_label.offset_right = 180
+	build_label.offset_top = 148
+	build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	build_label.add_theme_font_size_override("font_size", 14)
+	build_label.add_theme_color_override("font_color", Color(0.46, 0.96, 0.62))
+	build_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
+	build_label.add_theme_constant_override("outline_size", 3)
+	build_label.visible = false
+	add_child(build_label)
+
+	# Bottom-center interact prompt
+	interact_label = Label.new()
+	interact_label.anchor_left = 0.5
+	interact_label.anchor_right = 0.5
+	interact_label.anchor_top = 1.0
+	interact_label.anchor_bottom = 1.0
+	interact_label.offset_left = -260
+	interact_label.offset_right = 260
+	interact_label.offset_top = -152
+	interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	interact_label.add_theme_font_size_override("font_size", 15)
+	interact_label.add_theme_color_override("font_color", Color(1.0, 0.9, 0.62))
+	interact_label.add_theme_color_override("font_outline_color", Color(0.04, 0.04, 0.06))
+	interact_label.add_theme_constant_override("outline_size", 4)
+	interact_label.visible = false
+	add_child(interact_label)
+
+	# Touch controls layer
+	touch_controls = TouchControls.new()
+	add_child(touch_controls)
+
+
+func _make_bar(fill_color: Color, height_px: float) -> ProgressBar:
+	var bar: ProgressBar = ProgressBar.new()
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(0, height_px)
+	bar.max_value = 100.0
+	bar.value = 100.0
+
+	var bg: StyleBoxFlat = StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.08, 0.12, 0.78)
+	bg.border_width_left = 1
+	bg.border_width_right = 1
+	bg.border_width_top = 1
+	bg.border_width_bottom = 1
+	bg.border_color = Color(0.68, 0.56, 0.3, 0.65)
+	bar.add_theme_stylebox_override("background", bg)
+
+	var fill: StyleBoxFlat = StyleBoxFlat.new()
+	fill.bg_color = fill_color
+	bar.add_theme_stylebox_override("fill", fill)
+	return bar
+
+
+func _connect_signals() -> void:
+	GameEvents.player_stats_changed.connect(_on_player_stats_changed)
+	GameEvents.loadout_changed.connect(_on_loadout_changed)
+	GameEvents.discovery_unlocked.connect(_on_discovery_unlocked)
+	GameEvents.synergy_triggered.connect(_on_synergy_triggered)
+	GameEvents.shroud_state_changed.connect(_on_shroud_state_changed)
+	GameEvents.comfort_changed.connect(_on_comfort_changed)
+	GameEvents.enemy_targeted.connect(_on_enemy_targeted)
+	GameEvents.enemy_target_cleared.connect(_on_enemy_target_cleared)
+	GameEvents.build_mode_changed.connect(_on_build_mode_changed)
+	GameEvents.interact_prompt_changed.connect(_on_interact_prompt_changed)
+	GameEvents.toast_message.connect(_on_toast_message)
+
+
+func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("toggle_touch_ui") and touch_controls != null:
+		touch_controls.visible = not touch_controls.visible
+
+	if toast_timer > 0.0:
+		toast_timer -= delta
+		if toast_timer <= 0.0 and toast_label != null:
+			toast_label.visible = false
+
+
+func _on_player_stats_changed(stats: Dictionary) -> void:
+	hp_bar.max_value = float(stats.get("max_hp", 100.0))
+	hp_bar.value = float(stats.get("hp", 100.0))
+	stamina_bar.max_value = float(stats.get("max_stamina", 100.0))
+	stamina_bar.value = float(stats.get("stamina", 100.0))
+	focus_bar.max_value = float(stats.get("max_focus", 100.0))
+	focus_bar.value = float(stats.get("focus", 100.0))
+
+
+func _on_loadout_changed(weapon_name: String, rune_name: String, oil_active: bool, flasks: int, oils: int) -> void:
+	var oil_tag: String = " [OIL]" if oil_active else ""
+	loadout_label.text = "%s%s | %s · Flask:%d Oil:%d" % [weapon_name, oil_tag, rune_name, flasks, oils]
+
+
+func _on_comfort_changed(level: int, rested_timer: float) -> void:
+	if rested_timer > 0.0:
+		comfort_label.text = "Comfort Lv.%d · Rested %.0fs" % [level, rested_timer]
+	else:
+		comfort_label.text = "Comfort Lv.%d" % level
+
+
+func _on_shroud_state_changed(in_shroud: bool, time_left: float, max_time: float) -> void:
+	shroud_panel.visible = in_shroud
+	if in_shroud:
+		shroud_bar.max_value = maxf(max_time, 1.0)
+		shroud_bar.value = time_left
+		shroud_label.text = "SHROUD · %.0fs" % time_left
+
+
+func _on_enemy_targeted(
+	enemy_name: String,
+	hp: float,
+	max_hp: float,
+	posture: float,
+	max_posture: float,
+	status_text: String
+) -> void:
+	boss_panel.visible = true
+	boss_name_label.text = enemy_name
+	boss_hp_bar.max_value = maxf(max_hp, 1.0)
+	boss_hp_bar.value = hp
+	boss_posture_bar.max_value = maxf(max_posture, 1.0)
+	boss_posture_bar.value = posture
+	boss_status_label.text = status_text
+	boss_status_label.visible = status_text != ""
+
+
+func _on_enemy_target_cleared() -> void:
+	boss_panel.visible = false
+
+
+func _on_build_mode_changed(active: bool, piece_name: String) -> void:
+	build_label.visible = active
+	if active:
+		build_label.text = "BUILD MODE · %s" % piece_name
+
+
+func _on_interact_prompt_changed(prompt: String) -> void:
+	interact_label.visible = prompt != ""
+	interact_label.text = prompt
+
+
+func _on_discovery_unlocked(title: String, subtitle: String) -> void:
+	_show_toast("%s\n%s" % [title, subtitle], Color(1.0, 0.85, 0.34), 3.4)
+
+
+func _on_synergy_triggered(synergy_name: String, bonus_damage: float) -> void:
+	_show_toast("SYNERGY: %s! (+%.0f)" % [synergy_name, bonus_damage], Color(0.45, 0.94, 1.0), 2.5)
+
+
+func _on_toast_message(text: String, accent_color: Color) -> void:
+	_show_toast(text, accent_color, 2.2)
+
+
+func _show_toast(text: String, color: Color, duration: float) -> void:
+	if toast_label == null:
+		return
+	toast_label.text = text
+	toast_label.add_theme_color_override("font_color", color)
+	toast_label.visible = true
+	toast_timer = duration

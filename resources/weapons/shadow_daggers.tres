@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = "shadow_daggers"
+display_name = "Shadow Daggers"
+description = "Swift obsidian twin-blades built for rapid combos and low stamina drain."
+damage = 17.0
+poise_damage = 11.0
+stamina_cost = 9.0
+attack_duration = 0.27
+combo_count = 4
+reach = 2.0
+blade_color = Color(0.32, 0.24, 0.46, 1)
+blade_length = 1.0
+blade_width = 0.12
+element_tag = "shadow"

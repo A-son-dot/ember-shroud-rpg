@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="RuneData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/rune_data.gd" id="1_rune"]
+
+[resource]
+script = ExtResource("1_rune")
+id = "frost_ward"
+display_name = "Frost Ward"
+description = "Raises an icy shield that absorbs the next blow and chills nearby foes."
+mana_cost = 26.0
+cooldown = 4.0
+power = 20.0
+poise_damage = 20.0
+element_tag = "frost"
+effect_type = "frost_ward"
+synergy_trigger_status = ""
+synergy_name = ""
+synergy_bonus_damage = 0.0
+rune_color = Color(0.32, 0.78, 1, 1)

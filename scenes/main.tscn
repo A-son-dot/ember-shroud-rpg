@@ -1,0 +1,61 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/world/main_world.gd" id="1_world"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/world/hearth_shrine.tscn" id="3_hearth"]
+[ext_resource type="PackedScene" path="res://scenes/world/shroud_zone.tscn" id="4_shroud"]
+[ext_resource type="PackedScene" path="res://scenes/enemies/shroud_sentinel.tscn" id="5_boss"]
+[ext_resource type="PackedScene" path="res://scenes/world/discovery_pedestal.tscn" id="6_ped"]
+[ext_resource type="Resource" path="res://resources/weapons/warden_greataxe.tres" id="7_axe"]
+[ext_resource type="Resource" path="res://resources/weapons/shadow_daggers.tres" id="8_dag"]
+[ext_resource type="Resource" path="res://resources/runes/flame_brand.tres" id="9_flame"]
+[ext_resource type="Resource" path="res://resources/runes/frost_ward.tres" id="10_frost"]
+[ext_resource type="Resource" path="res://resources/runes/gale_step.tres" id="11_gale"]
+[ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="12_hud"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1_world")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 26, 12)
+light_color = Color(1, 0.88, 0.72, 1)
+light_energy = 1.25
+shadow_enabled = true
+
+[node name="HearthShrine" parent="." instance=ExtResource("3_hearth")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6, 22)
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 6.4, 27)
+
+[node name="ShroudZone" parent="." instance=ExtResource("4_shroud")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -24)
+world_env_path = NodePath("../WorldEnvironment")
+
+[node name="ShroudSentinel" parent="." instance=ExtResource("5_boss")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.2, -25)
+linked_shroud_zone_path = NodePath("../ShroudZone")
+
+[node name="PedestalGreataxe" parent="." instance=ExtResource("6_ped")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 6, 18)
+weapon_resource = ExtResource("7_axe")
+
+[node name="PedestalFrostWard" parent="." instance=ExtResource("6_ped")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 6, 18)
+rune_resource = ExtResource("10_frost")
+
+[node name="PedestalDaggers" parent="." instance=ExtResource("6_ped")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 3, 1)
+weapon_resource = ExtResource("8_dag")
+
+[node name="PedestalFlameBrand" parent="." instance=ExtResource("6_ped")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3, 3.5)
+rune_resource = ExtResource("9_flame")
+
+[node name="PedestalGaleStep" parent="." instance=ExtResource("6_ped")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3, 1)
+rune_resource = ExtResource("11_gale")
+
+[node name="HUD" parent="." instance=ExtResource("12_hud")]

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="WeaponData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="1_wpn"]
+
+[resource]
+script = ExtResource("1_wpn")
+id = "iron_longsword"
+display_name = "Iron Longsword"
+description = "Balanced starter blade forged for rangers and oath-wardens alike."
+damage = 24.0
+poise_damage = 18.0
+stamina_cost = 15.0
+attack_duration = 0.4
+combo_count = 3
+reach = 2.5
+blade_color = Color(0.76, 0.8, 0.86, 1)
+blade_length = 1.45
+blade_width = 0.13
+element_tag = "physical"

@@ -1,0 +1,114 @@
+name: Export Ember & Shroud
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+env:
+  GODOT_VERSION: "4.4"
+  EXPORT_NAME: "ember_and_shroud"
+  PROJECT_PATH: "."
+
+jobs:
+  export-linux:
+    name: Export Linux (PC)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Export Templates
+        run: |
+          mkdir -v -p ~/.local/share/godot/export_templates
+          mv /root/.local/share/godot/export_templates/* ~/.local/share/godot/export_templates/ || true
+
+      - name: Verify Export Presets
+        id: check_presets
+        run: |
+          if [ -f "export_presets.cfg" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "export_presets.cfg not found. Create presets in Godot (Project > Export) before enabling builds."
+          fi
+
+      - name: Build Linux
+        if: steps.check_presets.outputs.exists == 'true'
+        run: |
+          mkdir -v -p builds/linux
+          godot --headless --path "$PROJECT_PATH" --export-release "Linux/X11" "builds/linux/${EXPORT_NAME}.x86_64"
+
+      - name: Upload Linux Artifact
+        if: steps.check_presets.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ember-and-shroud-linux
+          path: builds/linux
+
+  export-windows:
+    name: Export Windows (PC)
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Export Presets
+        id: check_presets
+        run: |
+          if [ -f "export_presets.cfg" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "export_presets.cfg not found. Create presets in Godot (Project > Export) before enabling builds."
+          fi
+
+      - name: Build Windows
+        if: steps.check_presets.outputs.exists == 'true'
+        run: |
+          mkdir -v -p builds/windows
+          godot --headless --path "$PROJECT_PATH" --export-release "Windows Desktop" "builds/windows/${EXPORT_NAME}.exe"
+
+      - name: Upload Windows Artifact
+        if: steps.check_presets.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ember-and-shroud-windows
+          path: builds/windows
+
+  export-android:
+    name: Export Android Debug APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Export Presets
+        id: check_presets
+        run: |
+          if [ -f "export_presets.cfg" ]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "export_presets.cfg not found. Create presets in Godot (Project > Export) before enabling builds."
+          fi
+
+      - name: Build Android Debug APK
+        if: steps.check_presets.outputs.exists == 'true'
+        run: |
+          mkdir -v -p builds/android
+          godot --headless --path "$PROJECT_PATH" --export-debug "Android" "builds/android/${EXPORT_NAME}-debug.apk"
+
+      - name: Upload Android APK Artifact
+        if: steps.check_presets.outputs.exists == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ember-and-shroud-android
+          path: builds/android
